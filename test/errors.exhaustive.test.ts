@@ -343,14 +343,17 @@ describe("E2eeError", () => {
     expect(isE2eeError(new Error("x"))).toBe(false);
     expect(new E2eeError("E2EE_INVALID_INPUT").details).toBeUndefined();
     expectCode(() => fail("E2EE_INVALID_KEY"), "E2EE_INVALID_KEY");
-    expect(new Set(E2EE_ERROR_CODES).size).toBe(20);
+    expect(new Set(E2EE_ERROR_CODES).size).toBe(21);
   });
 });
 
 // v3 codes that no 1.x path can raise. Exempt here until S8 deletes 1.x (docs/plans/pq-v3, Decisions:
 // "E2EE_SESSION_EXISTS and E2EE_PREKEY_UNKNOWN join the shared errors.ts");
 // test/v3 drives them.
-const V3_ONLY: readonly E2eeErrorCode[] = ["E2EE_PREKEY_UNKNOWN"];
+const V3_ONLY: readonly E2eeErrorCode[] = [
+  "E2EE_PREKEY_UNKNOWN",
+  "E2EE_SESSION_EXISTS",
+];
 
 describe("every §16 row is reachable", () => {
   it("every code has a driver", () => {

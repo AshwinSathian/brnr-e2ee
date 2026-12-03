@@ -1,6 +1,13 @@
 // v3 test helpers: a deterministic E2ee (SPEC-2.0 §13 tape, personalisation "e2ee/v3/test") and small utilities.
 import { createE2ee } from "../../src/v3/e2ee.js";
-import type { E2ee } from "../../src/v3/types.js";
+import type {
+  AssociatedData,
+  DeviceIdentity,
+  E2ee,
+  MessageV3,
+  Prekey,
+  SessionState,
+} from "../../src/v3/types.js";
 import { drbgRng, type TapeEntry } from "../../src/drbg.js";
 import type { Rng } from "../../src/types.js";
 import { testClock } from "../helpers.js";
@@ -53,3 +60,85 @@ export const draws = (tape: readonly TapeEntry[]) =>
   tape
     .filter((t) => t.purpose !== "health")
     .map((t) => `${t.purpose}/${t.bytes.length}`);
+
+// ── Two-party fixture (SPEC-2.0 §6, §7) ──────────────────────────────────────
+
+export const CONV = "conv-1";
+
+export interface Party {
+  name: string;
+  e: E2ee;
+  tape: TapeEntry[];
+  device: DeviceIdentity;
+  prekeys: Map<number, Prekey>;
+  state: SessionState | null;
+}
+
+export function party(name: string, clock = testClock()): Party {
+  const { e, tape } = makeE2ee(name, clock);
+  return {
+    name,
+    e,
+    tape,
+    device: e.generateIdentity(name),
+    prekeys: new Map(),
+    state: null,
+  };
+}
+
+/** AD for a message from `from` to `to`. */
+export const adOf = (from: Party, to: Party, conv = CONV): AssociatedData => ({
+  conversationId: conv,
+  senderDeviceId: from.device.deviceId,
+  recipientDeviceId: to.device.deviceId,
+});
+
+/** B publishes a bundle and invite; A founds the session. */
+export function found(a: Party, b: Party, prekeyId = 1, conv = CONV): void {
+  const prekey = b.e.generatePrekey(prekeyId);
+  b.prekeys.set(prekeyId, prekey);
+  const bundle = b.e.buildBundle({ device: b.device, prekey });
+  const inv = b.e.createInvite({ conversationId: conv, bundle, prekey });
+  a.state = a.e.initiateSession({
+    conversationId: conv,
+    self: a.device,
+    peerBundle: bundle,
+    commitment: inv.commitment,
+    psk: inv.psk,
+  });
+}
+
+export function send(from: Party, to: Party, text: string): MessageV3 {
+  const r = from.e.encrypt({
+    state: from.state as SessionState,
+    plaintext: new TextEncoder().encode(text),
+    ad: adOf(from, to),
+  });
+  from.state = r.state;
+  return r.message;
+}
+
+/** The receive flow without the store: accept a founding message when there is no state yet. */
+export function receive(to: Party, from: Party, m: MessageV3): string {
+  const state =
+    to.state ??
+    to.e.acceptSession({
+      conversationId: m.ad.conversationId,
+      self: to.device,
+      message: m,
+      lookupPrekey: (id) => to.prekeys.get(id),
+    });
+  const r = to.e.decrypt({ state, message: m, expectedAd: adOf(from, to) });
+  to.state = r.state;
+  return new TextDecoder().decode(r.plaintext);
+}
+
+/** A founded and confirmed pair: A → B, then B → A. */
+export function pair(label: string, clock = testClock()) {
+  const a = party(`${label}-a`, clock);
+  const b = party(`${label}-b`, clock);
+  found(a, b);
+  receive(b, a, send(a, b, "hello"));
+  receive(a, b, send(b, a, "hi"));
+  return { a, b };
+}

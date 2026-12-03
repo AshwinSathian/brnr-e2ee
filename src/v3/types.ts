@@ -75,6 +75,25 @@ export interface MessageV3 {
   handshake?: Handshake;
 }
 
+/** SPEC-2.0 §9.4: what the app may read from a state. No key material. */
+export interface SessionInfo {
+  suite: SuiteId;
+  role: "initiator" | "responder";
+  conversationId: string;
+  selfDeviceId: string;
+  peerDeviceId: string;
+  pending: { createdAt: Timestamp } | null;
+  pendingPrekeyDelete: number | null;
+  createdAt: Timestamp;
+}
+
+export interface DecryptResult {
+  state: SessionState;
+  plaintext: Uint8Array;
+  /** mk' (§7.3), the key the message was opened with. */
+  messageKey: Uint8Array;
+}
+
 /** Opaque session state (SPEC-2.0 §9). Persist only through serializeState. */
 export type SessionState = { readonly v: 3; readonly [k: string]: unknown };
 
@@ -107,6 +126,17 @@ export interface E2ee {
     message: MessageV3;
     lookupPrekey: (prekeyId: number) => Prekey | null | undefined;
   }): SessionState;
+  encrypt(params: {
+    state: SessionState;
+    plaintext: Uint8Array;
+    ad: AssociatedData;
+  }): { state: SessionState; message: MessageV3 };
+  decrypt(params: {
+    state: SessionState;
+    message: MessageV3;
+    expectedAd: AssociatedData;
+  }): DecryptResult;
+  inspectSession(state: SessionState): SessionInfo;
   parseState(text: string): SessionState;
   serializeState(state: SessionState): string;
 }
