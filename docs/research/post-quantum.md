@@ -6,18 +6,23 @@ Status: plan, 2026-12-03, after an adversarial review. Nothing here is implement
 
 ## Final plan
 
+### Specification
+
+**The normative protocol for 2.0 is [`SPEC-2.0.md`](../../SPEC-2.0.md).** Where this plan and the spec disagree, the spec wins. While writing it, the spec went further than this plan in four places:
+
+1. **Ed25519 is removed entirely,** and with it the bundle signatures, the device lists, the link ceremony and account keys. The invite commitment `c` and `psk` now carry all authentication, and BRNR never used the multi-device features.
+2. **The prekey is deleted as soon as the session is durable,** not when the chat ends. The responder accepts exactly one founding handshake.
+3. **`sid` and `handshakeDigest` are gone,** and so is the device-level replay set. With one session, a resent founding handshake is matched against `state.founding`.
+4. **Safety numbers come from the state** (`safetyNumber(state)`). The responder's number covers its prekey and the ML-KEM key.
+
 ### Build order
 
-The owner set the order: this package, then the BRNR web app, then the server if needed, then the mobile app last. One mobile check moves to the front, because its result decides the wire format.
+The owner dropped the device check and the external audit on 2026-12-03. Both are recorded as accepted risks in SPEC-2.0 §18. The order is now:
 
-0. **Device check, before the 2.0 wire format is frozen.**
-   - Run `docs/research/pq-bench.mjs` (ML-KEM-768 and X25519, both with noble) in a Hermes release build on a real low-end Android phone (Cortex-A53/A55 class). A minimal Expo app is enough.
-   - If ML-KEM-768 stays under about 150 ms per operation and X25519 under about 20 ms, keep noble everywhere.
-   - If not, plan a native ML-KEM for mobile behind `src/primitives.ts`, and decide it now, not in the mobile phase.
-1. **brnr-e2ee 2.0.0.** See "Package" below.
-2. **BRNR web.** Invite flow, key timing and deletion; see "Web".
+1. **brnr-e2ee 2.0.0,** implementing SPEC-2.0. A prompt for that session is in `docs/research/reimplementation-prompt.md`.
+2. **BRNR web:** the invite flow, key timing and deletion; see "Web".
 3. **BRNR server,** where needed: caps, the OTP path, and bundle lifetime; see "Server".
-4. **BRNR mobile.** Expo SDK 54 → 58 (forced: SDK 54 is the last with the legacy architecture), then the same integration as web, then a native ML-KEM only if step 0 asked for it.
+4. **BRNR mobile:** Expo SDK 54 → 58 (forced: SDK 54 is the last with the legacy architecture), then the same integration as web.
 
 ### Package (brnr-e2ee 2.0.0)
 
@@ -41,17 +46,13 @@ The owner set the order: this package, then the BRNR web app, then the server if
    - The message key is unique per message, so a random 96-bit nonce is safe.
    - Even if state is rolled back, a nonce doesn't repeat. The derived-nonce idea from "Stack options" is rejected.
    - It saves 12 bytes per message, and the AEAD is native everywhere if a native provider is ever needed.
-6. **Safety numbers v2 cover the whole identity**, including `SHA-256(kemPk)`. Today they cover only the signing key (`brnr-contracts/src/e2ee/session.ts:414-423`).
+6. **Safety numbers v2 cover the whole identity** (SPEC-2.0 §11 computes them from the state), including `SHA-256(kemPk)`. Today they cover only the signing key (`brnr-contracts/src/e2ee/session.ts:414-423`).
 7. **Wire cap 16,384.** The founding message is about 13.7 KB; this is an estimate, and the vector gives the exact figure.
 8. **Primitives:** noble everywhere, `@noble/post-quantum` 0.7.1 pinned exactly.
-   - Add a native provider only if step 0 fails.
+   - Add a native provider only if real users report slow chat setup on low-end phones (the device check was dropped).
    - If one is added, a differential test must feed both providers the same invalid keys, small-order points and bad signatures. Otherwise web and mobile could accept different inputs.
    - Vectors that need fixed encapsulation randomness run under noble only.
-9. **Verification:**
-   - ACVP, Wycheproof and C2SP CCTV ML-KEM vectors in CI.
-   - `scripts/ref/` v3 on `node:crypto` ML-KEM, an independent implementation.
-   - A ProVerif or Tamarin model of the handshake with `c` and `psk`.
-   - An outside audit before BRNR sells on security.
+9. **Verification:** ACVP, Wycheproof and C2SP CCTV ML-KEM vectors in CI, and `scripts/ref/` v3 on `node:crypto` ML-KEM. A ProVerif model of the handshake is optional for 2.0. The external audit is dropped by the owner; see SPEC-2.0 §18.
 
 ### Web
 
@@ -74,7 +75,7 @@ The owner set the order: this package, then the BRNR web app, then the server if
 
 - Expo SDK 58: the New Architecture and Hermes V1.
 - The secret store holds seeds only, because the 2,048-byte SecureStore cap won't fit an SPK record that carries `kemPk`.
-- Native ML-KEM only if step 0 asked for it.
+- Native ML-KEM only if chat setup proves slow in practice.
 
 ### Claims
 
@@ -88,7 +89,7 @@ The owner set the order: this package, then the BRNR web app, then the server if
 
 ## Measurement and audit: how
 
-### Device check (step 0)
+### Device check (dropped by the owner on 2026-12-03; kept for reference)
 
 - **Device:**
   - Buy one low-end Android phone with a Cortex-A53 or A55 CPU, such as an Android Go-class phone. Check the CPU on the spec sheet before buying.
@@ -117,7 +118,7 @@ Prove:
 
 Keep the model in the repo and run it in CI, as Signal does for SPQR. The model goes into the audit package.
 
-### Audit
+### Audit (dropped by the owner on 2026-12-03; kept for reference)
 
 Do it in two rounds, because design mistakes cost the most to fix late:
 
@@ -146,18 +147,18 @@ brnr-e2ee is MIT-licensed, which helps. Eligibility for a commercial app is not 
 
 A reviewer with no part in this plan checked it against the code of both repos. The findings, and what the plan now does:
 
-| #   | Finding                                                                                                                                                               | Disposition                                                                                  |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| 1   | In-chat re-initiation lets a quantum attacker who derives the joiner's X25519 key pose as the joiner. Safety numbers don't catch it, because they cover only `signPk` | Re-initiation removed (Package 4); `psk` in every handshake (Package 3)                      |
-| 2   | Deriving the nonce from the message key turns a state rollback into nonce reuse, which leaks plaintext XOR and allows forgery                                         | Random 12-byte nonce (Package 5)                                                             |
-| 3   | The invite parser breaks on new fields; typed codes skip the commitment; `c` is never persisted                                                                       | Web items 1, 2 and 5                                                                         |
-| 4   | "The link proves who made the chat" is overclaimed: on web, the operator serves the code that reads the fragment                                                      | Claim narrowed (Claims)                                                                      |
-| 5   | "Deleted within a day" is false: deletion runs only when BRNR next runs                                                                                               | Deletion on the chat timer (Web 6); claims don't promise it                                  |
-| 6   | The creator has no safe way to recover under joiner-only initiation                                                                                                   | Re-initiation removed: a broken chat ends                                                    |
-| 7   | The SecureStore cap overflows if `kemPk` sits in the SPK secret                                                                                                       | Public key stored outside the secret store (Package 2, Mobile)                               |
-| 8   | "ML-KEM once per chat" ignores reloads; `--jitless` V8 is not Hermes; the benchmark was in a temporary folder                                                         | Benchmark committed (`docs/research/pq-bench.mjs`); a real device check comes first (step 0) |
-| 9   | The mobile stack advice contradicts itself; a second provider can't run the RNG-tape vectors and can disagree on invalid inputs                                       | noble everywhere; native only on evidence, with a differential test (Package 8)              |
-| 10  | The per-chat prekey is created after the link; SPK rotation would invalidate shared links                                                                             | Web items 3 and 4                                                                            |
+| #   | Finding                                                                                                                                                               | Disposition                                                                                                               |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 1   | In-chat re-initiation lets a quantum attacker who derives the joiner's X25519 key pose as the joiner. Safety numbers don't catch it, because they cover only `signPk` | Re-initiation removed (Package 4); `psk` in every handshake (Package 3)                                                   |
+| 2   | Deriving the nonce from the message key turns a state rollback into nonce reuse, which leaks plaintext XOR and allows forgery                                         | Random 12-byte nonce (Package 5)                                                                                          |
+| 3   | The invite parser breaks on new fields; typed codes skip the commitment; `c` is never persisted                                                                       | Web items 1, 2 and 5                                                                                                      |
+| 4   | "The link proves who made the chat" is overclaimed: on web, the operator serves the code that reads the fragment                                                      | Claim narrowed (Claims)                                                                                                   |
+| 5   | "Deleted within a day" is false: deletion runs only when BRNR next runs                                                                                               | Deletion on the chat timer (Web 6); claims don't promise it                                                               |
+| 6   | The creator has no safe way to recover under joiner-only initiation                                                                                                   | Re-initiation removed: a broken chat ends                                                                                 |
+| 7   | The SecureStore cap overflows if `kemPk` sits in the SPK secret                                                                                                       | Public key stored outside the secret store (Package 2, Mobile)                                                            |
+| 8   | "ML-KEM once per chat" ignores reloads; `--jitless` V8 is not Hermes; the benchmark was in a temporary folder                                                         | Benchmark committed (`docs/research/pq-bench.mjs`); a device check was planned, then dropped by the owner (accepted risk) |
+| 9   | The mobile stack advice contradicts itself; a second provider can't run the RNG-tape vectors and can disagree on invalid inputs                                       | noble everywhere; native only on evidence, with a differential test (Package 8)                                           |
+| 10  | The per-chat prekey is created after the link; SPK rotation would invalidate shared links                                                                             | Web items 3 and 4                                                                                                         |
 
 The author added three of the decisions above: the random nonce (reached separately from finding 2), the `psk`, and the early device check.
 
@@ -543,7 +544,7 @@ Found in `../brnr`, the monorepo for brnr-api, brnr-contracts, brnr-mobile and b
   - With invite-bound prekeys, the whole OTP path goes away instead: the pool, its DTO, publish limits, watermarks and `refreshPrekeys` batches.
 - **Suite string.** It is hard-coded in `brnrAd` (`brnr-contracts/src/e2ee/session.ts:106-115`). `E2EE_PROTOCOL = 2`, and the `DeviceBundleV2` and `MessageV2` types, change too.
 - **SecureStore cap.** `MAX_SECRET_BYTES = 2048` (`brnr-mobile/src/crypto/e2ee/store.ts:57`). The seed format keeps PQ secrets at 64 bytes, so the cap holds.
-- **Hermes performance.** See "Final plan", step 0.
+- **Hermes performance.** Unmeasured; accepted risk (SPEC-2.0 §18).
 - **Docs.** Two are already stale before any of this:
   - `docs/privacy-policy.md:28-30` names XSalsa20-Poly1305 (the tweetnacl era).
   - `SECURITY.md:100-104` names only the v1 suite.
