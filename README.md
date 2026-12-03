@@ -197,7 +197,7 @@ const wire = await aliceSends("hello bob");
 console.log(await bobReceives(wire)); // "hello bob"
 ```
 
-A real app also ends a conversation by deleting the session and its prekey under the same lock ([SPEC-2.0 §10](SPEC-2.0.md)), and treats a conversation with no successful decrypt for 7 days as failed (§8).
+A real app also ends a conversation by deleting the session and its prekey under the same lock ([SPEC-2.0 §10](SPEC-2.0.md)), and, as SPEC-2.0 §8 recommends, ends a conversation when the device has sent since its last successful decrypt and that decrypt is more than 7 days old. A quiet conversation never ends by this rule.
 
 ## API
 
