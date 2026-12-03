@@ -8,8 +8,10 @@ import {
   hkdfSha256,
   hmacSha256,
   sha256,
+  x25519PublicKey,
 } from "../../src/primitives.js";
 import { pad } from "../../src/ratchet.js";
+import { restampAndPrune } from "../../src/v3/state.js";
 import { LIMITS, SUITE } from "../../src/v3/constants.js";
 import type { MessageV3, SessionState } from "../../src/v3/types.js";
 import {
@@ -27,6 +29,7 @@ import {
 
 const raw = (s: string) => b64uDecode(s)!;
 const ZERO32 = new Uint8Array(32);
+const T_STAMP = "2026-06-01T00:00:00.000Z";
 type S = Record<string, unknown> & {
   role: string;
   rk: string;
@@ -519,32 +522,87 @@ describe("state upkeep (§9.3) and inspectSession (§9.4)", () => {
   it("at most MAX_SKIPPED_KEYS, oldest dropped first", () => {
     const clock = testClock();
     const { a, b } = pair("cap", clock);
+    const roundDh: string[] = [];
     for (let round = 0; round < 3; round++) {
       for (let i = 0; i < LIMITS.MAX_SKIP; i++) send(a, b, "dropped");
       receive(b, a, send(a, b, "x"));
+      roundDh.push(view(b.state).dhr!);
       clock.advance(1000);
       receive(a, b, send(b, a, "turn"));
     }
     const s = view(b.state);
     const total = s.skipped.reduce((n, g) => n + g.keys.length, 0);
     expect(total).toBe(LIMITS.MAX_SKIPPED_KEYS);
-    // The first round's keys (oldest) are gone.
-    expect(s.skipped).toHaveLength(2);
+    // The first round's keys (oldest) are gone; rounds 2 and 3 are whole.
+    expect(s.skipped.map((g) => g.dh).sort()).toEqual(
+      [roundDh[1], roundDh[2]].sort(),
+    );
+  });
+
+  it("over the cap with equal stamps, the lowest (dh, n) keys go first", () => {
+    const now = { ms: Date.parse(T_STAMP), iso: T_STAMP };
+    const [lo, hi] = [
+      b64uEncode(new Uint8Array(32).fill(1)),
+      b64uEncode(new Uint8Array(32).fill(2)),
+    ];
+    const keys = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i): [number, string, string] => [
+        from + i,
+        b64uEncode(new Uint8Array(32)),
+        T_STAMP,
+      ]);
+    const st = {
+      skipped: [
+        { dh: lo, keys: keys(0, 1001) },
+        { dh: hi, keys: keys(0, 1001) },
+      ],
+    };
+    restampAndPrune(st as never, now);
+    expect(st.skipped[0]!.keys.map((k) => k[0])).toEqual(
+      Array.from({ length: 999 }, (_, i) => i + 2),
+    );
+    expect(st.skipped[1]!.keys).toHaveLength(1001);
   });
 
   it("future stamps are re-stamped to now", () => {
     const clock = testClock();
-    const { a, b } = pair("restamp", clock);
     const far = new Date(
       clock.now().getTime() + LIMITS.FUTURE_STAMP_TOLERANCE_MS + 1,
     ).toISOString();
-    const bent = { ...view(a.state), createdAt: far };
-    const r = a.e.encrypt({
-      state: bent as never,
-      plaintext: utf8("x"),
-      ad: adOf(a, b),
-    });
-    expect(view(r.state)["createdAt"]).toBe(clock.now().toISOString());
+    const ok = new Date(
+      clock.now().getTime() + LIMITS.FUTURE_STAMP_TOLERANCE_MS,
+    ).toISOString();
+    const nowIso = clock.now().toISOString();
+    // createdAt, pending.createdAt and a skipped key's stamp, on an initiator still pending.
+    const p = party("restamp-p", clock);
+    const q = party("restamp-q", clock);
+    found(p, q);
+    const dh = b64uEncode(x25519PublicKey(new Uint8Array(32).fill(5)));
+    const bent = {
+      ...view(p.state),
+      createdAt: far,
+      pending: { createdAt: far },
+      skipped: [
+        {
+          dh,
+          keys: [
+            [0, b64uEncode(new Uint8Array(32)), far],
+            [1, b64uEncode(new Uint8Array(32)), ok],
+          ],
+        },
+      ],
+    };
+    const r = view(
+      p.e.encrypt({
+        state: bent as never,
+        plaintext: utf8("x"),
+        ad: adOf(p, q),
+      }).state,
+    );
+    expect(r["createdAt"]).toBe(nowIso);
+    expect(r.pending!.createdAt).toBe(nowIso);
+    // At the tolerance a stamp is kept as it is.
+    expect(r.skipped[0]!.keys.map((k) => k[2])).toEqual([nowIso, ok]);
   });
 
   it("inspectSession returns the §9.4 fields and no key material", () => {

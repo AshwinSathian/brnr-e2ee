@@ -7,6 +7,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { E2eeError } from "../../src/errors.js";
+import { LIMITS } from "../../src/v3/constants.js";
 import type { MessageV3, SessionState } from "../../src/v3/types.js";
 import { adOf, found, party, RUNS, testClock, type Party } from "./helpers.js";
 
@@ -17,6 +18,8 @@ const count = (k: string) => (STATS[k] = (STATS[k] ?? 0) + 1);
 
 interface Flight {
   id: number;
+  /** World.forward when sent: a skipped key can only expire after more than the TTL of forward time. */
+  forwardAtSend: number;
   to: "a" | "b";
   m: MessageV3;
 }
@@ -31,6 +34,8 @@ class World {
   /** Everything ever sent, for replays. */
   history: Flight[] = [];
   next = 0;
+  /** Sum of forward clock jumps; backward jumps only make stored keys younger. */
+  forward = 0;
 
   constructor(seed: number) {
     this.a = party(`model-a-${seed}`, this.clock);
@@ -52,7 +57,12 @@ class World {
       ad: adOf(me, this.peer(from)),
     });
     me.state = r.state;
-    const f: Flight = { id, to: from === "a" ? "b" : "a", m: r.message };
+    const f: Flight = {
+      id,
+      forwardAtSend: this.forward,
+      to: from === "a" ? "b" : "a",
+      m: r.message,
+    };
     this.sent.set(id, text);
     this.inflight.push(f);
     this.history.push(f);
@@ -91,6 +101,12 @@ class World {
       // I2
       if (!(e instanceof E2eeError)) throw e;
       count(e.code);
+      // A failure is a replay, or a message whose skipped key expired (§9.3); nothing else.
+      const expired =
+        this.forward - f.forwardAtSend > LIMITS.SKIPPED_KEY_TTL_MS;
+      expect(this.delivered.has(f.id) || expired, `m${f.id}: ${e.code}`).toBe(
+        true,
+      );
       expect(JSON.stringify(to.state)).toBe(before);
       return false;
     }
@@ -171,6 +187,7 @@ function run(seed: number, cmds: Cmd[]): void {
         break;
       case "clock":
         w.clock.advance(c.ms);
+        if (c.ms > 0) w.forward += c.ms;
         break;
     }
   }

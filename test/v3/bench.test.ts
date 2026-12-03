@@ -152,7 +152,8 @@ describe("wall clock (fails above 3× the recorded baseline)", () => {
       return;
     }
     // Skipped under mutation testing, where instrumentation slows everything down.
-    if (!existsSync(BASELINE) || process.env["BENCH_SKIP_WALLCLOCK"]) return;
+    if (process.env["BENCH_SKIP_WALLCLOCK"]) return;
+    expect(existsSync(BASELINE), "record it with BENCH_RECORD=1").toBe(true);
     const base = (
       JSON.parse(readFileSync(BASELINE, "utf8")) as { ms: typeof now }
     ).ms;

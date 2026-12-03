@@ -1,7 +1,7 @@
 # brnr-e2ee 2.0: hybrid post-quantum protocol v3
 
 Status: building · Tier: full · Baseline: b9f2d30 · Updated: 2026-12-03
-Now: S2 doing.
+Now: S3 doing (built, reviewed; mutation pending). S4 and S5 built ahead; each closes after the full mutation run on the current head.
 
 ## Outcome
 
@@ -58,7 +58,7 @@ Checks: C1, C1b, C-VERIFY1
 - Risk: vendored conformance files are large (ACVP JSON is MBs). Detect: repo size diff. Fallback: keep only the ML-KEM-1024 cases, recorded in `test/data/mlkem/NOTICE.md`.
 - Risk: noble's ek check is not exposed. Detect: unreduced-coefficient test passes without `E2EE_INVALID_KEY`. Fallback: implement the §7.2 modulus check (decode 12-bit, all < 3329) in `primitives.ts`.
 
-### S2: Identity, prekey, bundle, invite [doing]
+### S2: Identity, prekey, bundle, invite [done]
 
 Goal: v3 constants, schemas and codec for `DeviceIdentity`, `Prekey`, `Bundle`; `generateIdentity`, `generatePrekey` (draws `seed`,`kem-seed`,`psk`; equality checks → `E2EE_RNG_UNAVAILABLE`), `buildBundle`, `parseBundle`, `createInvite`, `verifyBundle` (constant-time, never throws). Ports 1.x keys/codec/parsers tests that still apply; logs which are deleted.
 Touch: `src/parse.ts (new)`, `src/schemas.ts`, `src/context.ts`, `src/x3dh.ts`, `src/types.ts`, `src/drbg.ts`, `src/v3/constants.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/keys.ts (new)`, `src/v3/invite.ts (new)`, `src/v3/e2ee.ts (new)`, `SPEC-2.0.md`, `test/v3/keys.test.ts (new)`, `test/v3/invite.test.ts (new)`, `test/v3/parsers.test.ts (new)`, `test/v3/helpers.ts (new)`
@@ -66,7 +66,7 @@ Checks: C2, C-VERIFY2
 
 - Risk: stored prekey JSON exceeds the 400-byte target. Detect: C2 asserts `JSON.stringify(prekey).length < 400`. Fallback: report as a spec issue.
 
-### S3: Handshake (hybrid PQXDH) [todo]
+### S3: Handshake (hybrid PQXDH) [doing]
 
 Goal: `initiateSession` and `acceptSession` per §6, with check order exactly as §6.3/§6.4; `pskTag` verified before any KEM op (counted test: zero `ops.kem*` on bad tag); both sides derive equal `SK`; draw order `ek`,`encaps`,`dhs`. Candidate states refuse `serializeState`.
 Touch: `src/v3/x3dh.ts (new)`, `src/v3/schemas.ts`, `src/v3/types.ts`, `src/v3/e2ee.ts`, `src/v3/state.ts (new)`, `src/v3/ratchet.ts (new)`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/handshake.test.ts (new)`, `test/v3/uks.test.ts (new)`, `test/v3/state.test.ts (new)`, `test/v3/helpers.ts`
@@ -77,7 +77,7 @@ Checks: C3, C-VERIFY3
 ### S4: Ratchet, AEAD, single-session state [todo]
 
 Goal: `encrypt`/`decrypt` per §7, state schema and invariants §9, `inspectSession`, re-stamp/prune §9.3, founding resend, `E2EE_SESSION_EXISTS`, handshake-to-initiator → `E2EE_INVALID_INPUT`, `MAX_WIRE_BYTES` 16,384, counted-operation budget §15 with `ops.kem*`. Ports 1.x ratchet, bounds, sessions, edges, defects, fuzz, model tests that apply.
-Touch: `src/v3/ratchet.ts`, `src/v3/session.ts (new)`, `src/v3/state.ts`, `src/v3/schemas.ts`, `src/v3/types.ts`, `src/v3/e2ee.ts`, `src/v3/constants.ts`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/ratchet.test.ts (new)`, `test/v3/session.test.ts (new)`, `test/v3/state.test.ts`, `test/v3/bench.test.ts (new)`, `test/v3/data/bench-baseline.json (new)`, `test/v3/fuzz.test.ts (new)`, `test/v3/model.test.ts (new)`, `test/v3/helpers.ts`
+Touch: `src/v3/ratchet.ts`, `src/v3/session.ts (new)`, `src/v3/state.ts`, `src/v3/schemas.ts`, `src/v3/types.ts`, `src/v3/e2ee.ts`, `src/v3/constants.ts`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/ratchet.test.ts (new)`, `test/v3/session.test.ts (new)`, `test/v3/state.test.ts`, `test/v3/bench.test.ts (new)`, `test/v3/data/bench-baseline.json (new)`, `test/v3/fuzz.test.ts (new)`, `test/v3/model.test.ts (new)`, `test/v3/constants.test.ts (new)`, `test/v3/helpers.ts`
 Checks: C4, C4b, C-VERIFY4
 
 - Risk: state invariant gaps let a candidate persist the prekey sk. Detect: C4 asserts `serializeState(candidate)` throws `E2EE_INVALID_STATE`. Fallback: none.
@@ -141,3 +141,6 @@ Checks: C10, C-VERIFY9
 - 2026-12-04 01:35: jig verify S4: C4 pass; C4b pass; C-VERIFY4 pass
 - 2026-12-04: S5 built. SPEC-2.0 §10 now says how the peer check works without a `peerDeviceId` parameter (against the loaded state's peer) and that a candidate `out.state` writes nothing. 1.x withSession tests ported where they apply: argument checks before the lock, plain-object result, foreign-conversation state, fn and store errors propagate, version mismatch, lock against ratchet forks (D13), crash points around putSession and the prekey deletion. Deleted with no v3 counterpart: OTP and replay-record flushing, tracker persistence and recovery flows.
 - 2026-12-04 01:43: jig verify S5: C5 pass; C5e pass; C-VERIFY5 pass
+- 2026-12-04: S2 mutation (full run on de919a2, 65 min): overall 97.12% (2560/2636), every file ok except src/v3/constants.ts 36.36% (4/11): no S2 test pinned LEN and LIMITS. Fixed by test/v3/constants.test.ts (values from SPEC-2.0 §4.1, §15); targeted run src/v3/constants.ts 100.00% (11/11). S2 done.
+- 2026-12-04: S4 review round 1: fix first, 2 Important (the cap test passed with the wrong keys dropped; the wall-clock gate had no baseline and skipped silently), 2 Nits (re-stamp only tested on createdAt; the model accepted any failure). Fixed: the cap test asserts which groups survive, plus an equal-stamp (dh, n) tie-break case; the re-stamp test covers pending and skipped stamps at and past the tolerance; the model allows a failed delivery only for a replay or after more than the TTL of forward clock time; a missing baseline now fails, and test/v3/data/bench-baseline.json is recorded (Node 24.19, M4 Pro, idle).
+- 2026-12-04 01:55: jig verify S4: C4 pass; C4b pass; C-VERIFY4 pass

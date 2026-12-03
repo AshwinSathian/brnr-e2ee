@@ -1,4 +1,5 @@
 test/data/
+test/v3/data/
 vectors/
 dist/
 coverage/
