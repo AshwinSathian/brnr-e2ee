@@ -343,13 +343,17 @@ describe("E2eeError", () => {
     expect(isE2eeError(new Error("x"))).toBe(false);
     expect(new E2eeError("E2EE_INVALID_INPUT").details).toBeUndefined();
     expectCode(() => fail("E2EE_INVALID_KEY"), "E2EE_INVALID_KEY");
-    expect(new Set(E2EE_ERROR_CODES).size).toBe(19);
+    expect(new Set(E2EE_ERROR_CODES).size).toBe(20);
   });
 });
 
+// v3 codes that no 1.x path can raise. Exempt here until S8 deletes 1.x (docs/plans/pq-v3, Decisions);
+// test/v3 drives them.
+const V3_ONLY: readonly E2eeErrorCode[] = ["E2EE_PREKEY_UNKNOWN"];
+
 describe("every §16 row is reachable", () => {
   it("every code has a driver", () => {
-    for (const code of E2EE_ERROR_CODES)
+    for (const code of E2EE_ERROR_CODES.filter((c) => !V3_ONLY.includes(c)))
       expect(drivers[code]?.length ?? 0, code).toBeGreaterThan(0);
   });
   for (const code of E2EE_ERROR_CODES) {

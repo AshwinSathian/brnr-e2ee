@@ -42,6 +42,42 @@ export interface Invite {
   psk: B64u;
 }
 
+/** The founding handshake (SPEC-2.0 §6.1). */
+export interface Handshake {
+  v: 3;
+  initiatorBoxPk: B64u;
+  initiatorEphPk: B64u;
+  prekeyId: number;
+  kemCt: B64u;
+  pskTag: B64u;
+}
+
+export interface MessageHeader {
+  dh: B64u;
+  pn: number;
+  n: number;
+}
+
+export interface AssociatedData {
+  conversationId: string;
+  senderDeviceId: string;
+  recipientDeviceId: string;
+}
+
+/** A message on the wire (SPEC-2.0 §7.3). */
+export interface MessageV3 {
+  v: 3;
+  suite: SuiteId;
+  header: MessageHeader;
+  nonce: B64u;
+  ciphertext: B64u;
+  ad: AssociatedData;
+  handshake?: Handshake;
+}
+
+/** Opaque session state (SPEC-2.0 §9). Persist only through serializeState. */
+export type SessionState = { readonly v: 3; readonly [k: string]: unknown };
+
 export interface E2ee {
   generateIdentity(deviceId: string): DeviceIdentity;
   generatePrekey(prekeyId: number): Prekey;
@@ -58,4 +94,19 @@ export interface E2ee {
     commitment: string;
   }): boolean;
   canonicalJson(value: unknown): string;
+  initiateSession(params: {
+    conversationId: string;
+    self: DeviceIdentity;
+    peerBundle: Bundle;
+    commitment: B64u;
+    psk: B64u;
+  }): SessionState;
+  acceptSession(params: {
+    conversationId: string;
+    self: DeviceIdentity;
+    message: MessageV3;
+    lookupPrekey: (prekeyId: number) => Prekey | null | undefined;
+  }): SessionState;
+  parseState(text: string): SessionState;
+  serializeState(state: SessionState): string;
 }

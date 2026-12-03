@@ -48,13 +48,17 @@
       "id": "C3",
       "slice": "S3",
       "kind": "security",
-      "cmd": "npx vitest run test/v3/handshake.test.ts test/v3/uks.test.ts",
+      "cmd": "npx vitest run test/v3/handshake.test.ts test/v3/uks.test.ts test/v3/state.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/v3/handshake.test.ts", "test/v3/uks.test.ts"]
+      "protects": [
+        "test/v3/handshake.test.ts",
+        "test/v3/uks.test.ts",
+        "test/v3/state.test.ts"
+      ]
     },
     {
       "id": "C4",

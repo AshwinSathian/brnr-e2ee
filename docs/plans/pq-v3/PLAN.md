@@ -65,7 +65,7 @@ Checks: C2, C-VERIFY2
 ### S3: Handshake (hybrid PQXDH) [todo]
 
 Goal: `initiateSession` and `acceptSession` per §6, with check order exactly as §6.3/§6.4; `pskTag` verified before any KEM op (counted test: zero `ops.kem*` on bad tag); both sides derive equal `SK`; draw order `ek`,`encaps`,`dhs`. Candidate states refuse `serializeState`.
-Touch: `src/v3/x3dh.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/e2ee.ts (new)`, `src/v3/state.ts (new)`, `test/v3/handshake.test.ts (new)`, `test/v3/uks.test.ts (new)`, `test/v3/helpers.ts (new)`
+Touch: `src/v3/x3dh.ts (new)`, `src/v3/schemas.ts`, `src/v3/types.ts`, `src/v3/e2ee.ts`, `src/v3/state.ts (new)`, `src/v3/ratchet.ts (new)`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/handshake.test.ts (new)`, `test/v3/uks.test.ts (new)`, `test/v3/state.test.ts (new)`, `test/v3/helpers.ts`
 Checks: C3, C-VERIFY3
 
 - Risk: a forged `kemCt` surfaces as anything but `E2EE_DECRYPT_FAILED`. Detect: C3 bit-flip test. Fallback: none; fix the code.
@@ -127,3 +127,6 @@ Checks: C10, C-VERIFY9
 - 2026-12-04: S2 started. Touch changed: the generic strict-parse rules move from the 1.x `src/schemas.ts` to a shared `src/parse.ts` (rule 3 takes the known suite list as a parameter), so v3 parses with its own suite; `drbgRng` takes the personalisation (v3 uses "e2ee/v3/test"); `RngPurpose` gains `kem-seed`, `psk`, `encaps`. `E2EE_SESSION_EXISTS` moves to S4, where it is first raised (nothing in S2 can raise it). `createInvite` also checks `kemEk` against the prekey (SPEC-2.0 §5.3 updated).
 - 2026-12-04 00:49: jig verify S2: C2 pass; C-VERIFY2 pass
 - 2026-12-04: S2 review (2 rounds, ready, 6 Nits). 1.x tests ported to v3: keys/bundle property tests (test/security/parsers.test.ts bundle cases to test/v3/parsers.test.ts; key-generation cases to test/v3/keys.test.ts). Deleted with no v3 counterpart, removed at S8: Ed25519 identity signing, signed-prekey and one-time-prekey rotation, bundle-signature checks (v3 authenticates bundles with the invite commitment). 1.x codec tests stay unchanged; v3 adds no codec code. SPEC-2.0 §5.3 now says `verifyBundle` turns every `E2eeError` into false and lets non-`E2eeError` (library bugs) propagate. "53 tests" counts all six test/v3 files.
+- 2026-12-04: S3 started while the S2 mutation run finishes (S2 closes once its gate line is logged). Touch changed: `src/v3/ratchet.ts` holds `kdfRk` (the initiator's §7.2 init needs it; S4 adds the rest there). `src/errors.ts` gains `E2EE_PREKEY_UNKNOWN` now, because acceptSession raises it; the 1.x exhaustive test exempts it (V3_ONLY) until S8, as the Decision already does for `E2EE_SESSION_EXISTS`. `test/v3/state.test.ts` covers the §9.2 invariants that parseState and serializeState need for the candidate refusal; C3 runs it.
+- 2026-12-04 01:07: jig verify S3: C3 pass; C-VERIFY3 FAIL (exit 1 (expected 0): [warn] Code style issues found in the above file. Run Prettier with --write to fix.). checks changed since the last record: C3 (cmd)
+- 2026-12-04 01:12: jig verify S3: C3 pass; C-VERIFY3 pass
