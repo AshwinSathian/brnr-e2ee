@@ -36,7 +36,7 @@ The owner set the order: this package, then the BRNR web app, then the server if
    - If a session breaks (lost state, storage cleared, a crash before a commit), the chat ends, and the UI offers a new link.
    - This deletes Sesame's multi-session state, retirement, recovery and refresh (§8.1-8.4, `recovery.ts`), and simultaneous-initiation handling.
    - Chats live at most a day, so a new link costs the user little. Keeping re-initiation would let a quantum attacker pose as the joiner (Adversarial review, finding 1), and the creator-side recovery has no safe path (finding 6).
-   - **Confirm this with the owner before the package work starts.** It is the largest product decision in the plan.
+   - **Confirmed by the owner on 2026-12-03.**
 5. **AEAD: ChaCha20-Poly1305 (IETF) with a random 12-byte nonce.**
    - The message key is unique per message, so a random 96-bit nonce is safe.
    - Even if state is rolled back, a nonce doesn't repeat. The derived-nonce idea from "Stack options" is rejected.
@@ -85,6 +85,62 @@ The owner set the order: this package, then the BRNR web app, then the server if
 - that the link proves identity against a quantum attacker, as a marketing line. It holds only for links (not typed codes), and on web only if the served JavaScript is honest;
 - "quantum-proof", "unbreakable", or any claim of an audit;
 - anything about the Riemann Hypothesis.
+
+## Measurement and audit: how
+
+### Device check (step 0)
+
+- **Device:**
+  - Buy one low-end Android phone with a Cortex-A53 or A55 CPU, such as an Android Go-class phone. Check the CPU on the spec sheet before buying.
+  - Or rent real devices on Firebase Test Lab, AWS Device Farm or BrowserStack. Check their current pricing and free tiers.
+  - A phone you own is better for repeat runs.
+- **App:** a throwaway Expo SDK 58 app, separate from `brnr-mobile`.
+  - It uses the `getRandomValues` polyfill from `brnr-mobile/src/crypto/e2ee/prng.ts`.
+  - On launch it runs the ML-KEM, X25519 and Ed25519 parts of `pq-bench.mjs`, plus a 1.x `initiateSession`, `acceptSession` and round trip.
+  - It logs the median and p95 of 20 runs after 3 warm-up runs, to logcat and to the screen.
+  - Build it as a **release** APK, so Hermes runs bytecode with no debugger. Use `eas build -p android --profile preview`, or `npx expo run:android --variant release`.
+  - On a device farm, a Robo test that only launches the app is enough. Read the numbers from logcat.
+- **Conditions:** charged above 50%, power saving off, the phone at room temperature, and the same run repeated 3 times.
+- **Also measure the web path on the same phone,** in Chrome with the BRNR web app. Its JIT should make it fast; confirm that rather than assume it.
+- **Low-end PC:** a real old laptop if one is available. Otherwise use Chrome DevTools with 6× CPU throttling, which is a rough stand-in only.
+- **Decision rule:** keep noble if ML-KEM-768 is ≤ 150 ms per operation, X25519 ≤ 20 ms, and a round trip ≤ 50 ms. Otherwise go native for whichever is slow.
+
+### Formal model
+
+Write a ProVerif model of the 2.0 handshake and ratchet start. Model the quantum attacker as an oracle that reveals every X25519 and Ed25519 private key at any time; ML-KEM and the hashes stay sound.
+
+Prove:
+
+1. message secrecy against that attacker for any session whose recording happened before the reveal;
+2. that the joiner gets the creator's keys exactly when its link matches;
+3. that the creator accepts only a founding message from a holder of `psk`.
+
+Keep the model in the repo and run it in CI, as Signal does for SPQR. The model goes into the audit package.
+
+### Audit
+
+Do it in two rounds, because design mistakes cost the most to fix late:
+
+1. **Design review, before implementation.**
+   - A short engagement on SPEC v3, THREATMODEL, the formal model and this plan.
+   - It is the cheapest round and catches the costliest mistakes.
+2. **Implementation audit, at the 2.0 code freeze.**
+   - Scope: `brnr-e2ee` 2.0, the `@noble/post-quantum` ML-KEM module at the pinned version (it has never been independently audited), `brnr-contracts/src/e2ee/`, and the web key storage and deletion.
+   - Freeze one commit, and hand over the SPEC, vectors, model, threat model and a list of known accepted risks.
+   - Publish the report, and fix or record every finding.
+
+**Who:**
+
+- applied-crypto firms that review messaging protocols, such as Trail of Bits, NCC Group (Cryptography Services), Cure53, Quarkslab, Least Authority, X41 D-Sec, Radically Open Security and Symbolic Software;
+- ask two or three of them for quotes on both rounds;
+- these firms usually price by person-week.
+
+**Free audit programmes worth checking:**
+
+- the Open Technology Fund's Security Lab, for internet-freedom tools;
+- NLnet / NGI Zero, which covers audits for projects it funds.
+
+brnr-e2ee is MIT-licensed, which helps. Eligibility for a commercial app is not confirmed; check before counting on either.
 
 ## Adversarial review (2026-12-03)
 
