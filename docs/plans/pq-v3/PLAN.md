@@ -1,0 +1,117 @@
+# brnr-e2ee 2.0: hybrid post-quantum protocol v3
+
+Status: approved · Tier: full · Baseline: b9f2d30 · Updated: 2026-12-03
+Now: S1 next.
+
+## Outcome
+
+brnr-e2ee 2.0.0 implements SPEC-2.0 (suite `x25519-mlkem768-chacha20poly1305-sha256-v3`) and nothing else: v1, v2, Ed25519, device lists, link, recovery and multi-session code, tests, vectors and docs are gone, and an independent reference implementation reproduces every v3 vector.
+Done when:
+
+- `npm run verify && npm run docs && npm run lint:package` exits 0 at the end of every slice (C-VERIFY<n>)
+- `npm run mutation` exits 0 (≥ 90% overall, ≥ 85% per file), run by hand per slice and logged (600 s check cap)
+- `grep -rniE 'ed25519\.(sign|verify|getPublicKey|utils)|ed25519PublicKey|devicelist|recoverytracker|xchacha|"v": ?[12][,}]' src test vectors README.md` finds nothing (C9)
+- `E2EE_ERROR_CODES` equals the 16 codes of SPEC-2.0 §14, each with a driver in `test/errors.exhaustive.test.ts` (C8)
+
+## Decisions
+
+- [one-way] Add runtime dependency `@noble/post-quantum`, exactly `0.7.1` (npm, by paulmillr, same author as the three noble deps; its deps are the exact noble versions already pinned). Reason: SPEC-2.0 §3. Decided: owner 2026-12-03 (reimplementation prompt)
+- [one-way] Break every public API, wire, state and vector contract; no 1.x input is accepted or migrated. Reason: no users; SPEC-2.0 §0. Decided: owner 2026-12-03
+- [one-way] Delete v1/v2 code, tests and vectors instead of deprecating them. Reason: prompt "delete, don't deprecate". Decided: owner 2026-12-03
+- Build v3 beside 1.x in `src/v3/` and `test/v3/`, then cut over in S8 (move into `src/`, delete 1.x). Reason: v3 structs change every layer at once, so an in-place rewrite breaks `verify` from the first schema change until the last; side-by-side keeps every gate green each slice. Rejected: in-place mutation of v2, which needs a coherent intermediate protocol, vectors and ref at every slice.
+- Shared modules are extended in place, not forked: `primitives.ts` (ML-KEM, ChaCha20-Poly1305 IETF, input copies, `ops.kem*`), `context.ts`, `errors.ts` (adds `E2EE_SESSION_EXISTS`), `jcs.ts`, `drbg.ts`, padding in `codec.ts`. Reason: reuse; v3 needs them unchanged or extended.
+- v3 vectors go to `vectors/v3/` with their own generator and ref check (`vectors:check:v3`, `ref:check:v3` in `verify`) until S8 moves them to `vectors/`. Reason: spec file names (`ratchet-linear.json`, `padding.json`, `jcs.json`) collide with 1.x files during the parallel phase.
+- Spec §19 open item answered: Node 24.19 `node:crypto` imports a seed-only PKCS#8 ML-KEM-768 key (checked 2026-12-03). Reason: the ref can then do keygen from `kemSeed` independently of noble. S1 adds a differential test noble vs `node:crypto` to confirm equal `kemEk`.
+- Mutation covers old and new files every slice: S1 sets `mutate: ["src/**/*.ts", "!src/index.ts"]`, and each slice from S2 logs the per-file gate lines for `src/v3/*`. Reason: the gate must see v3 as it lands, not first at S8; old files are unchanged so they cost time, not risk.
+- `E2EE_SESSION_EXISTS` joins the shared `errors.ts` in S2; the 1.x exhaustive test gets a logged exemption for it until S8. The v3 exhaustive test asserts against a literal list of the 16 §14 codes. Reason: no 1.x path can raise it, and the shared list keeps the five deleted codes until S8.
+- The noble-vs-`node:crypto` differential test skips when `node:crypto` lacks ML-KEM (Node 22 in the CI matrix ships OpenSSL 3.0). Reason: `verify` runs it on `.nvmrc` 24.19; the ref check covers it again in S7.
+
+## Out of scope
+
+- The BRNR web app and server changes in `../brnr` (next session).
+- The optional ProVerif model (slice 10 of the prompt): `proverif` isn't installed, and the prompt marks it optional.
+- Publishing to npm; the version is set to 2.0.0 only.
+
+## Questions
+
+- None.
+
+## Assumptions
+
+- One feature branch `feat/2.0-pq`, one commit per slice, no PR opened unless asked.
+- The wall-clock bench baseline (`test/data/bench-baseline.json`) is re-recorded locally in S8, since v3 costs differ.
+- Spec interpretations or fixes are logged with a reason and applied to SPEC-2.0.md in the same slice.
+
+## Slices
+
+### S1: Primitives: ML-KEM-768, ChaCha20-Poly1305, copies [todo]
+
+Goal: `primitives.ts` gains `kemKeygen(seed)`, `kemEncaps(ek, m)` (FIPS 203 §7.2 ek check → `E2EE_INVALID_KEY`), `kemDecaps(dk, ct)`, `chachaSeal/Open` (12-byte nonce), copies every input, counts `ops.kemKeygen/kemEncaps/kemDecaps`. ACVP keyGen + encapDecap (768), Wycheproof `mlkem_768_*`, C2SP CCTV edge cases vendored under `test/data/` with source and licence; noble-vs-`node:crypto` keygen differential.
+Touch: `package.json`, `package-lock.json`, `scripts/check-deps.mjs`, `test/errors.exhaustive.test.ts`, `src/primitives.ts`, `test/v3/primitives.test.ts (new)`, `test/v3/mlkem-conformance.test.ts (new)`, `test/data/mlkem (new)`, `test/data/wycheproof`, `stryker.config.mjs`
+Checks: C1, C1b, C-VERIFY1
+
+- Risk: vendored conformance files are large (ACVP JSON is MBs). Detect: repo size diff. Fallback: keep only the ML-KEM-768 cases, recorded in `test/data/mlkem/NOTICE.md`.
+- Risk: noble's ek check is not exposed. Detect: unreduced-coefficient test passes without `E2EE_INVALID_KEY`. Fallback: implement the §7.2 modulus check (decode 12-bit, all < 3329) in `primitives.ts`.
+
+### S2: Identity, prekey, bundle, invite [todo]
+
+Goal: v3 constants, schemas and codec for `DeviceIdentity`, `Prekey`, `Bundle`; `generateIdentity`, `generatePrekey` (draws `seed`,`kem-seed`,`psk`; equality checks → `E2EE_RNG_UNAVAILABLE`), `buildBundle`, `parseBundle`, `createInvite`, `verifyBundle` (constant-time, never throws). Ports 1.x keys/codec/parsers tests that still apply; logs which are deleted.
+Touch: `src/v3/constants.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/keys.ts (new)`, `src/v3/invite.ts (new)`, `src/v3/e2ee.ts (new)`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/keys.test.ts (new)`, `test/v3/invite.test.ts (new)`, `test/v3/parsers.test.ts (new)`, `test/v3/helpers.ts (new)`
+Checks: C2, C-VERIFY2
+
+- Risk: stored prekey JSON exceeds the 400-byte target. Detect: C2 asserts `JSON.stringify(prekey).length < 400`. Fallback: report as a spec issue.
+
+### S3: Handshake (hybrid PQXDH) [todo]
+
+Goal: `initiateSession` and `acceptSession` per §6, with check order exactly as §6.3/§6.4; `pskTag` verified before any KEM op (counted test: zero `ops.kem*` on bad tag); both sides derive equal `SK`; draw order `ek`,`encaps`,`dhs`. Candidate states refuse `serializeState`.
+Touch: `src/v3/x3dh.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/e2ee.ts (new)`, `src/v3/state.ts (new)`, `test/v3/handshake.test.ts (new)`, `test/v3/uks.test.ts (new)`, `test/v3/helpers.ts (new)`
+Checks: C3, C-VERIFY3
+
+- Risk: a forged `kemCt` surfaces as anything but `E2EE_DECRYPT_FAILED`. Detect: C3 bit-flip test. Fallback: none; fix the code.
+
+### S4: Ratchet, AEAD, single-session state [todo]
+
+Goal: `encrypt`/`decrypt` per §7, state schema and invariants §9, `inspectSession`, re-stamp/prune §9.3, founding resend, `E2EE_SESSION_EXISTS`, handshake-to-initiator → `E2EE_INVALID_INPUT`, `MAX_WIRE_BYTES` 16,384, counted-operation budget §15 with `ops.kem*`. Ports 1.x ratchet, bounds, sessions, edges, defects, fuzz, model tests that apply.
+Touch: `src/v3/ratchet.ts (new)`, `src/v3/session.ts (new)`, `src/v3/state.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/e2ee.ts (new)`, `src/v3/constants.ts (new)`, `test/v3/ratchet.test.ts (new)`, `test/v3/session.test.ts (new)`, `test/v3/state.test.ts (new)`, `test/v3/bench.test.ts (new)`, `test/v3/fuzz.test.ts (new)`, `test/v3/model.test.ts (new)`, `test/v3/helpers.ts (new)`
+Checks: C4, C4b, C-VERIFY4
+
+- Risk: state invariant gaps let a candidate persist the prekey sk. Detect: C4 asserts `serializeState(candidate)` throws `E2EE_INVALID_STATE`. Fallback: none.
+
+### S5: KeyStore and withSession [todo]
+
+Goal: §10 `withSession` with `pendingPrekeyDelete` crash recovery (crash between `putSession` and `deletePrekey` is flushed next call); prekey deleted only after the session is durable. A two-party in-memory conversation through `withSession` is the e2e.
+Touch: `src/v3/withSession.ts (new)`, `src/v3/types.ts (new)`, `test/v3/store.ts (new)`, `test/v3/withSession.test.ts (new)`, `test/v3/conversation.e2e.test.ts (new)`
+Checks: C5, C5e, C-VERIFY5
+
+### S6: Safety numbers v2 and report disclosure v3 [todo]
+
+Goal: `safetyNumber(state)`, `verifySafetyNumberPayload` with version 2 and `idDigest` §11; report disclosure §12 with 12-byte nonce. Exhaustive v3 error test covers every §14 row.
+Touch: `src/v3/fingerprint.ts (new)`, `src/v3/report.ts (new)`, `src/v3/e2ee.ts (new)`, `src/v3/types.ts (new)`, `test/v3/fingerprint.test.ts (new)`, `test/v3/report.test.ts (new)`, `test/v3/errors.exhaustive.test.ts (new)`
+Checks: C6, C8v3, C-VERIFY6
+
+### S7: v3 vectors and reference implementation [todo]
+
+Goal: §19 vectors (positive and the six negatives) under `vectors/v3/`, generated after S1–S6 pass; `scripts/ref/` v3 reproduces each from the spec, ML-KEM via `node:crypto` (keygen from seed, decaps of the vector `kemCt`). `MAX_WIRE_BYTES` worst case recorded in SPEC-2.0 §15.
+Touch: `scripts/vectors-v3.ts (new)`, `scripts/gen-vectors-v3.ts (new)`, `scripts/ref/ref-v3.mjs (new)`, `scripts/ref/check-v3.mjs (new)`, `vectors/v3 (new)`, `package.json`, `SPEC-2.0.md`, `test/v3/vectors.test.ts (new)`
+Checks: C7, C7b, C-VERIFY7
+
+- Risk: ref and lib share a bug because one author wrote both. Detect: ref is written from the spec text only, never importing `src/`. Fallback: none.
+
+### S8: Cutover: delete 1.x, move v3 into place [todo]
+
+Goal: `git mv src/v3/* src/`, `test/v3/* test/`, `vectors/v3/* vectors/`; delete every 1.x module, test, vector and script; drop Ed25519/xchacha primitives and dead error codes; exports and `test/api.types.test.ts` list only v3; README quick start rewritten (runs in `test/readme.test.ts`); `check-deps`, stryker, `verify` script paths updated; bench baseline re-recorded.
+Touch: `src`, `test`, `vectors`, `scripts`, `package.json`, `stryker.config.mjs`, `eslint.config.js`, `README.md`, `test/data/bench-baseline.json`
+Checks: C9, C8, C-VERIFY8
+
+### S9: Docs and version [todo]
+
+Goal: SPEC-2.0 merged into `SPEC.md`, `SPEC-2.0.md` deleted; `THREATMODEL.md` rewritten from §18; `SECURITY.md`, `CHANGELOG.md`, `CONTRIBUTING.md` and `docs-site` (regenerated by `npm run docs`) describe only v3; `package.json` version `2.0.0`, keywords updated.
+Touch: `SPEC.md`, `SPEC-2.0.md`, `THREATMODEL.md`, `SECURITY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `README.md`, `docs-site`, `package.json`, `docs/research/reimplementation-prompt.md`
+Checks: C10, C-VERIFY9
+
+## Log
+
+- 2026-12-03: Plan started at b9f2d30.
+- 2026-12-03: Plan review (jig-reviewer): fixed mutate glob for src/v3, SESSION_EXISTS vs 1.x exhaustive test, C9 matching the X25519 import path, Node 22 CI matrix vs node:crypto ML-KEM, per-slice verify checks, C8 able to fail, docs + lint:package gates, C7b §19 completeness.
+- 2026-12-03: Mutation is not in checks.json (runs longer than the 600 s check cap); each slice logs its `npm run mutation` gate line instead.
+- 2026-12-03: Approved by agent; one-way doors (new dep, API break, deletion) were decided by the owner in the reimplementation prompt, so no gate applied.

@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "checks": [
+    {
+      "id": "C1",
+      "slice": "S1",
+      "kind": "acceptance",
+      "cmd": "npx vitest run test/v3/primitives.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/v3/primitives.test.ts"]
+    },
+    {
+      "id": "C1b",
+      "slice": "S1",
+      "kind": "differential",
+      "cmd": "npx vitest run test/v3/mlkem-conformance.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 300,
+      "fast": false,
+      "protects": ["test/v3/mlkem-conformance.test.ts", "test/data/mlkem"]
+    },
+    {
+      "id": "C2",
+      "slice": "S2",
+      "kind": "acceptance",
+      "cmd": "npx vitest run test/v3/keys.test.ts test/v3/invite.test.ts test/v3/parsers.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": [
+        "test/v3/keys.test.ts",
+        "test/v3/invite.test.ts",
+        "test/v3/parsers.test.ts"
+      ]
+    },
+    {
+      "id": "C3",
+      "slice": "S3",
+      "kind": "security",
+      "cmd": "npx vitest run test/v3/handshake.test.ts test/v3/uks.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/v3/handshake.test.ts", "test/v3/uks.test.ts"]
+    },
+    {
+      "id": "C4",
+      "slice": "S4",
+      "kind": "acceptance",
+      "cmd": "npx vitest run test/v3/ratchet.test.ts test/v3/session.test.ts test/v3/state.test.ts test/v3/fuzz.test.ts test/v3/model.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 300,
+      "fast": false,
+      "protects": [
+        "test/v3/ratchet.test.ts",
+        "test/v3/session.test.ts",
+        "test/v3/state.test.ts",
+        "test/v3/fuzz.test.ts",
+        "test/v3/model.test.ts"
+      ]
+    },
+    {
+      "id": "C4b",
+      "slice": "S4",
+      "kind": "perf",
+      "cmd": "BENCH_SKIP_WALLCLOCK=1 npx vitest run test/v3/bench.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/v3/bench.test.ts"]
+    },
+    {
+      "id": "C5",
+      "slice": "S5",
+      "kind": "acceptance",
+      "cmd": "npx vitest run test/v3/withSession.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/v3/withSession.test.ts"]
+    },
+    {
+      "id": "C5e",
+      "slice": "S5",
+      "kind": "e2e",
+      "cmd": "npx vitest run test/v3/conversation.e2e.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/v3/conversation.e2e.test.ts"]
+    },
+    {
+      "id": "C6",
+      "slice": "S6",
+      "kind": "acceptance",
+      "cmd": "npx vitest run test/v3/fingerprint.test.ts test/v3/report.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/v3/fingerprint.test.ts", "test/v3/report.test.ts"]
+    },
+    {
+      "id": "C8v3",
+      "slice": "S6",
+      "kind": "security",
+      "cmd": "npx vitest run test/v3/errors.exhaustive.test.ts",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/v3/errors.exhaustive.test.ts"]
+    },
+    {
+      "id": "C7",
+      "slice": "S7",
+      "kind": "differential",
+      "cmd": "npm run vectors:check:v3 && npm run ref:check:v3",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 300,
+      "fast": false,
+      "protects": ["vectors/v3"]
+    },
+    {
+      "id": "C8",
+      "slice": "S8",
+      "kind": "security",
+      "cmd": "npx vitest run test/errors.exhaustive.test.ts -t 'spec 14 code set'",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 120,
+      "fast": true,
+      "protects": ["test/errors.exhaustive.test.ts"]
+    },
+    {
+      "id": "C9",
+      "slice": "S8",
+      "kind": "regression",
+      "cmd": "! grep -rniE 'ed25519\\.(sign|verify|getPublicKey|utils)|ed25519PublicKey|devicelist|recoverytracker|xchacha|\"v\": ?[12][,}]' src test vectors README.md",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 30,
+      "fast": true,
+      "protects": []
+    },
+    {
+      "id": "C10",
+      "slice": "S9",
+      "kind": "acceptance",
+      "cmd": "test ! -e SPEC-2.0.md && node -e \"process.exit(require('./package.json').version==='2.0.0'?0:1)\" && grep -q x25519-mlkem768-chacha20poly1305-sha256-v3 SPEC.md && ! grep -rn 'xchacha20poly1305-sha256-v[12]' SPEC.md THREATMODEL.md README.md SECURITY.md src",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 30,
+      "fast": true,
+      "protects": []
+    },
+    {
+      "id": "C7b",
+      "slice": "S7",
+      "kind": "acceptance",
+      "cmd": "for f in bundle-v3 invite-v3 x3dh-v3 ratchet-linear ratchet-skip ratchet-interleaved aead-ad-v3 padding wire-size-v3 fingerprint safety-number-v2 report-v3 state-schema-v3 handshake-resend-v3 jcs negative-v3; do test -f vectors/v3/$f.json || exit 1; done && ! grep -q 'recorded here when it exists' SPEC-2.0.md",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 30,
+      "fast": true,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY1",
+      "slice": "S1",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY2",
+      "slice": "S2",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY3",
+      "slice": "S3",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY4",
+      "slice": "S4",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY5",
+      "slice": "S5",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY6",
+      "slice": "S6",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY7",
+      "slice": "S7",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY8",
+      "slice": "S8",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    },
+    {
+      "id": "C-VERIFY9",
+      "slice": "S9",
+      "kind": "regression",
+      "cmd": "npm run verify && npm run docs && npm run lint:package",
+      "expect": {
+        "exit": 0
+      },
+      "timeout_s": 600,
+      "fast": false,
+      "protects": []
+    }
+  ]
+}
