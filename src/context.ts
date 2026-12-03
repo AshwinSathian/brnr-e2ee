@@ -1,13 +1,13 @@
-// Injected randomness and clock (SPEC §15, §4.8).
+// Injected randomness and clock (SPEC §13, §3.9).
 import { iso, parseTimestamp } from "./codec.js";
 import { fail } from "./errors.js";
 import { ctEqual } from "./primitives.js";
-import { readParams } from "./schemas.js";
+import { readParams } from "./parse.js";
 import type { E2eeOptions, Rng, RngPurpose } from "./types.js";
 
 export interface Ctx {
   draw(n: number, purpose: RngPurpose): Uint8Array;
-  /** Reads the clock once (SPEC §4.8). */
+  /** Reads the clock once (SPEC §3.9). */
   clock(): Clock;
 }
 
@@ -18,20 +18,20 @@ export interface Clock {
 
 type GetRandomValues = (a: Uint8Array) => Uint8Array;
 
-/** Brand on the brnr-e2ee/testing RNGs (SPEC §15). Symbol.for, so the ESM and CJS builds agree. */
+/** Brand on the brnr-e2ee/testing RNGs (SPEC §13). Symbol.for, so the ESM and CJS builds agree. */
 export const TEST_RNG = Symbol.for("brnr-e2ee/test-rng");
 
 function isTestRng(rng: unknown): boolean {
+  let brand: unknown;
   try {
-    return (
-      (rng as Record<symbol, unknown> | null | undefined)?.[TEST_RNG] === true
-    );
+    brand = (rng as Record<symbol, unknown>)[TEST_RNG]; // throws for no rng or a trapped Proxy: no brand
   } catch {
-    return false; // a trapped Proxy is no test RNG; its draws are checked as usual
+    // brand stays undefined; the draws are checked as usual
   }
+  return brand === true;
 }
 
-/** SPEC §15: two seeds drawn back to back must differ. */
+/** SPEC §13: two seeds drawn back to back must differ. */
 export function checkDistinct(a: Uint8Array, b: Uint8Array): void {
   if (ctEqual(a, b)) fail("E2EE_RNG_UNAVAILABLE", "RNG repeated a draw");
 }
@@ -39,7 +39,7 @@ export function checkDistinct(a: Uint8Array, b: Uint8Array): void {
 export function createCtx(opts: E2eeOptions | undefined): Ctx {
   if (opts != null && typeof opts !== "object")
     fail("E2EE_INVALID_INPUT", "options must be an object");
-  // null rng or now means absent (SPEC §4.8), hence ?? below.
+  // null rng or now means absent (SPEC §3.9), hence ?? below.
   const o = readParams(opts, [
     "rng",
     "now",
@@ -78,7 +78,7 @@ export function createCtx(opts: E2eeOptions | undefined): Ctx {
   };
 
   const clock = (): Clock => {
-    const d = now(); // caller exceptions propagate (SPEC §4.8)
+    const d = now(); // caller exceptions propagate (SPEC §3.9)
     let t = NaN;
     try {
       t = Date.prototype.getTime.call(d); // throws for a non-Date, even one that passes instanceof
@@ -92,7 +92,7 @@ export function createCtx(opts: E2eeOptions | undefined): Ctx {
     return { ms: t, iso: s };
   };
 
-  // Health check (SPEC §15): two 32-byte draws, neither all zero, and different.
+  // Health check (SPEC §13): two 32-byte draws, neither all zero, and different.
   const a = draw(32, "health");
   const b = draw(32, "health");
   const zero = (x: Uint8Array) => x.every((v) => v === 0);

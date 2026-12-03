@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as c from "../../src/codec.js";
 import { toHex } from "../helpers.js";
 
-describe("base64url (SPEC §4.1)", () => {
+describe("base64url (SPEC §3.2)", () => {
   it("round-trips every length", () => {
     for (let n = 0; n < 70; n++) {
       const b = Uint8Array.from({ length: n }, (_, i) => (i * 37 + n) & 255);
@@ -52,8 +52,6 @@ describe("integers and lp", () => {
   it("encodes big-endian", () => {
     expect(toHex(c.u16be(0x1234))).toBe("1234");
     expect(toHex(c.u32be(0xdeadbeef))).toBe("deadbeef");
-    expect(toHex(c.u64be(2 ** 53 - 1))).toBe("001fffffffffffff");
-    expect(toHex(c.u64be(0x0102030405))).toBe("0000000102030405");
     expect(toHex(c.lp(Uint8Array.of(1, 2, 3)))).toBe("0003010203");
     expect(() => c.lp(new Uint8Array(65536))).toThrow();
   });
@@ -74,20 +72,13 @@ describe("integers and lp", () => {
   });
 });
 
-describe("ids (SPEC §4.3)", () => {
+describe("ids (SPEC §3.4)", () => {
   it("opaque ids", () => {
     expect(c.isOpaqueId("a")).toBe(true);
     expect(c.isOpaqueId("A-z_0.9:x")).toBe(true);
     expect(c.isOpaqueId("x".repeat(128))).toBe(true);
     for (const s of ["", "x".repeat(129), "a b", "é", "a/b", 5])
       expect(c.isOpaqueId(s)).toBe(false);
-  });
-  it("stable ids", () => {
-    expect(c.isStableId("+14152222222")).toBe(true);
-    expect(c.isStableId("é".repeat(128))).toBe(true);
-    expect(c.isStableId("é".repeat(129))).toBe(false);
-    expect(c.isStableId("")).toBe(false);
-    expect(c.isStableId("\ud800")).toBe(false);
   });
 });
 
@@ -125,7 +116,7 @@ describe("UTF-8", () => {
   });
 });
 
-describe("timestamps (SPEC §4.5, F-5)", () => {
+describe("timestamps (SPEC §3.6, F-5)", () => {
   it("accepts valid stamps", () => {
     expect(c.parseTimestamp("2026-10-22T00:00:00.000Z")).toBe(
       Date.UTC(2026, 9, 22),

@@ -1,11 +1,11 @@
-// In-memory reference KeyStore (SPEC §10.1), transactional or not, with crash injection.
+// In-memory reference KeyStore for v3 (SPEC §10), transactional or not, with crash injection and
+// an operation log, so tests can assert what reached storage and in which order.
 import type {
   KeyStore,
-  OneTimePrekeyPair,
+  Prekey,
   PutSessionOptions,
-  SignedPrekeyPair,
   StoredSession,
-} from "../src/index.js";
+} from "../src/types.js";
 
 export class Crash extends Error {
   constructor(readonly point: string) {
@@ -15,29 +15,18 @@ export class Crash extends Error {
 
 export type CrashPoint =
   | "put:before" // nothing written
-  | "put:after-session" // non-transactional: session written, device records not yet
-  | "put:mid-device" // non-transactional: some device records written
+  | "put:after-session" // non-transactional: session written, prekeys not yet deleted
   | "put:after" // everything written, caller never sees the version
-  | "deleteOtp:before";
+  | "deletePrekey:before";
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 export class MemStore implements KeyStore {
   readonly sessions = new Map<string, StoredSession>();
-  readonly spks = new Map<number, SignedPrekeyPair>();
-  readonly otps = new Map<number, OneTimePrekeyPair>();
-  readonly replay = new Map<number, Set<string>>();
-  readonly writes: Array<{
-    serialized: string | null;
-    opts: PutSessionOptions;
-  }> = [];
+  readonly prekeys = new Map<number, Prekey>();
+  readonly log: string[] = [];
   crashAt: CrashPoint | null = null;
-  /** Test knob: ignore deleteOtpIds in putSession, so only withSession's deleteOtp calls delete. */
-  ignoreDeleteOtpIds = false;
-  /** Test knob: apply replay records before OTP deletions in the device-level write. */
-  replayFirst = false;
   private locks = new Map<string, Promise<unknown>>();
-  private deviceMutex: Promise<unknown> = Promise.resolve();
 
   constructor(
     readonly transactional = true,
@@ -51,99 +40,71 @@ export class MemStore implements KeyStore {
     }
   }
 
-  private applyDevice(opts: PutSessionOptions, crashMid: boolean): void {
-    const otp = (this.ignoreDeleteOtpIds ? [] : (opts.deleteOtpIds ?? [])).map(
-      (id) => () => void this.otps.delete(id),
-    );
-    const rec = (opts.acceptedHandshakes ?? []).map((r) => () => {
-      if (!this.spks.has(r.spkId)) return; // SPEC §10.1: SPK gone, nothing to protect
-      let s = this.replay.get(r.spkId);
-      if (!s) this.replay.set(r.spkId, (s = new Set()));
-      s.add(r.hsDigest);
-    });
-    const items: Array<() => void> = this.replayFirst
-      ? [...rec, ...otp]
-      : [...otp, ...rec];
-    items.forEach((f, i) => {
-      if (crashMid && i === Math.floor(items.length / 2))
-        this.crash("put:mid-device");
-      f();
-    });
-  }
-
-  async getSession(peer: string, conv: string): Promise<StoredSession | null> {
+  async getSession(conversationId: string): Promise<StoredSession | null> {
     await tick();
-    const s = this.sessions.get(`${peer}|${conv}`);
+    const s = this.sessions.get(conversationId);
     return s ? { ...s } : null;
   }
 
   async putSession(
-    peer: string,
-    conv: string,
-    serialized: string | null,
+    conversationId: string,
+    serialized: string,
     expectedVersion: number | null,
     opts: PutSessionOptions = {},
   ): Promise<number> {
     await tick();
-    const key = `${peer}|${conv}`;
-    const cur = this.sessions.get(key);
+    this.crash("put:before");
+    const cur = this.sessions.get(conversationId);
     if ((cur?.version ?? null) !== expectedVersion)
       throw new Error("version mismatch");
-    this.crash("put:before");
-    const next: StoredSession = {
-      serialized: serialized ?? cur?.serialized ?? null,
-      version: (cur?.version ?? 0) + 1,
-      tracker: opts.tracker ?? cur?.tracker ?? null,
-    };
-    this.writes.push({ serialized, opts: structuredClone(opts) });
+    const version = (cur?.version ?? 0) + 1;
+    this.sessions.set(conversationId, { serialized, version });
+    this.log.push(`put ${conversationId} v${version}`);
     if (this.transactional) {
-      this.sessions.set(key, next);
-      this.applyDevice(opts, false);
+      for (const id of opts.deletePrekeyIds ?? []) this.drop(id);
     } else {
-      this.sessions.set(key, next);
       this.crash("put:after-session");
-      const run = this.deviceMutex.then(() => this.applyDevice(opts, true));
-      this.deviceMutex = run.catch(() => undefined);
-      await run;
+      for (const id of opts.deletePrekeyIds ?? []) this.drop(id);
     }
     this.crash("put:after");
-    return next.version;
+    return version;
   }
 
-  async getSpk(id: number) {
+  async deleteSession(
+    conversationId: string,
+    expectedVersion: number,
+  ): Promise<void> {
     await tick();
-    return this.spks.get(id);
+    if (this.sessions.get(conversationId)?.version !== expectedVersion)
+      throw new Error("version mismatch");
+    this.sessions.delete(conversationId);
+    this.log.push(`deleteSession ${conversationId}`);
   }
 
-  async getOtp(id: number) {
+  async getPrekey(prekeyId: number): Promise<Prekey | undefined> {
     await tick();
-    return this.otps.get(id);
+    return this.prekeys.get(prekeyId);
   }
 
-  async deleteOtp(id: number): Promise<void> {
+  async deletePrekey(prekeyId: number): Promise<void> {
     await tick();
-    this.crash("deleteOtp:before");
-    this.otps.delete(id);
+    this.crash("deletePrekey:before");
+    this.drop(prekeyId);
   }
 
-  async hasAcceptedHandshake(spkId: number, d: string): Promise<boolean> {
-    await tick();
-    return this.replay.get(spkId)?.has(d) ?? false;
+  private drop(id: number): void {
+    this.prekeys.delete(id);
+    this.log.push(`deletePrekey ${id}`);
   }
 
-  withLock<T>(conv: string, fn: () => Promise<T>): Promise<T> {
+  withLock<T>(conversationId: string, fn: () => Promise<T>): Promise<T> {
     if (!this.lockEnabled) return fn();
-    const prev = this.locks.get(conv) ?? Promise.resolve();
+    const prev = this.locks.get(conversationId) ?? Promise.resolve();
     const run = prev.then(fn, fn);
     this.locks.set(
-      conv,
+      conversationId,
       run.catch(() => undefined),
     );
     return run;
-  }
-
-  /** Session-delete path (SPEC §8.5, §19 items 6 and 11). */
-  deleteSession(peer: string, conv: string): void {
-    this.sessions.delete(`${peer}|${conv}`);
   }
 }

@@ -1,5 +1,7 @@
 # Post-quantum migration: research and recommendation
 
+> 2026-12-04: `SPEC-2.0.md` has since been merged into [`SPEC.md`](../../SPEC.md) and deleted. Its section numbers are unchanged, so the citations below still point at the right sections of SPEC.md.
+
 Status: plan, 2026-12-03, after an adversarial review. Nothing here is implemented. Section numbers (§) refer to SPEC.md, and `../brnr` is the BRNR app monorepo.
 
 **How to read this document.** "Final plan" and "Adversarial review" are the decisions. Everything after them is the research and design history that led there. Where the history disagrees with the final plan, the final plan wins.
@@ -26,11 +28,11 @@ The owner dropped the device check and the external audit on 2026-12-03. Both ar
 
 ### Package (brnr-e2ee 2.0.0)
 
-1. **One suite: `x25519-mlkem768-chacha20poly1305-sha256-v3`.** v1 and v2 are deleted, with their caveats (THREATMODEL items 21-22, §19 item 17).
+1. **One suite: `x25519-mlkem1024-chacha20poly1305-sha256-v3`** (ML-KEM-768 until 2026-12-03; see "Amendment: ML-KEM-1024"). v1 and v2 are deleted, with their caveats (THREATMODEL items 21-22, §19 item 17).
 2. **Handshake: hybrid PQXDH against the creator's per-chat prekey.**
    - `ikm = 0xFF^32 ‖ DH1 ‖ DH2 ‖ DH3 ‖ SS_kem ‖ psk`.
    - `info` binds both identities (as v2 does), plus `SHA-256(ek)` and `SHA-256(ct)`.
-   - Store ML-KEM private keys as 64-byte seeds. Store the 1,184-byte public key as public data, outside the secret store.
+   - Store ML-KEM private keys as 64-byte seeds. Store the 1,568-byte public key as public data, outside the secret store.
 3. **The invite carries two values, and the library checks both.**
    - `c`: a commitment to the creator's identity and per-chat prekey. The joiner refuses any bundle that doesn't match it.
    - `psk`: a 32-byte random secret mixed into the handshake. A founding message from anyone without the link fails at the AEAD.
@@ -47,7 +49,7 @@ The owner dropped the device check and the external audit on 2026-12-03. Both ar
    - Even if state is rolled back, a nonce doesn't repeat. The derived-nonce idea from "Stack options" is rejected.
    - It saves 12 bytes per message, and the AEAD is native everywhere if a native provider is ever needed.
 6. **Safety numbers v2 cover the whole identity** (SPEC-2.0 §11 computes them from the state), including `SHA-256(kemPk)`. Today they cover only the signing key (`brnr-contracts/src/e2ee/session.ts:414-423`).
-7. **Wire cap 16,384.** The founding message is about 13.7 KB; this is an estimate, and the vector gives the exact figure.
+7. **Wire cap 16,384.** The founding message is about 14.3 KB with ML-KEM-1024; this is an estimate, and the vector gives the exact figure.
 8. **Primitives:** noble everywhere, `@noble/post-quantum` 0.7.1 pinned exactly.
    - Add a native provider only if real users report slow chat setup on low-end phones (the device check was dropped).
    - If one is added, a differential test must feed both providers the same invalid keys, small-order points and bad signatures. Otherwise web and mobile could accept different inputs.
@@ -86,6 +88,16 @@ The owner dropped the device check and the external audit on 2026-12-03. Both ar
 - that the link proves identity against a quantum attacker, as a marketing line. It holds only for links (not typed codes), and on web only if the served JavaScript is honest;
 - "quantum-proof", "unbreakable", or any claim of an audit;
 - anything about the Riemann Hypothesis.
+
+## Amendment: ML-KEM-1024 (2026-12-03)
+
+The owner moved the suite from ML-KEM-768 to ML-KEM-1024 after Anthropic's 2026-11-30 lattice papers. SPEC-2.0 §3.1 has the reasoning; in short:
+
+- The papers give a quantum attack on structured lattices that the authors, the Cryptography Incident Review Group and Trail of Bits all call impractical at ML-KEM sizes. They are a reason for margin, not a break.
+- 2.0 has no way to change the KEM inside a suite, so margin is cheapest before the first release.
+- Re-measured on the same machine (M4 Pro, Node 24.19, noble 0.7.1), per operation, keygen / encaps / decaps: ML-KEM-768 0.24 / 0.24 / 0.26 ms with the JIT, 9.4 / 10.1 / 12.6 ms `--jitless`; ML-KEM-1024 0.22 / 0.32 / 0.31 ms with the JIT, 15.3 / 15.7 / 18.7 ms `--jitless`. That matches the "Measurements" table below within noise.
+- Consequences: the low-end Hermes estimate becomes 75-180 ms per operation, whose upper end passes the 150 ms decision rule of the dropped device check; a bundle grows by about 0.5 KB and the founding message by about 0.6 KB (about 14.3 KB, under the 16,384 cap); the pending-phase overhead per message becomes about 2.3 KB; the prekey and the mobile secret-store budget are unchanged (64-byte seed).
+- For BRNR (next session): the server cap and the bundle storage must allow the larger `kemEk`; nothing else in "Web", "Server" or "Mobile" changes.
 
 ## Measurement and audit: how
 
@@ -587,6 +599,6 @@ The unaudited status matters more for a product that sells on security than for 
 - FIPS 206 status and HQC FIPS draft status are from secondary sources.
 - The CNSA 2.0 dates are from secondary sources.
 - There is no Hermes benchmark. `--jitless` V8 is a stand-in, and the low-end phone figures are extrapolated from it.
-- The v3 wire size is an estimate, not a vector. With ML-KEM-768 the largest founding message is about 13.7 KB, under a 16,384 cap.
+- The v3 wire size is an estimate, not a vector. With ML-KEM-1024 the largest founding message is about 14.3 KB (13.7 KB with 768), under a 16,384 cap.
 - The BRNR app facts come from a read-only survey of `../brnr`, not from running it.
 - The QuantaKrypto credit in noble 0.7.1 may or may not be a formal audit.

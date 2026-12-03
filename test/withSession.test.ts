@@ -1,411 +1,286 @@
-// withSession and the KeyStore contract (SPEC §10), incl. crash injection and concurrency (D13).
+// SPEC §10: withSession. The prekey is deleted only after the session that consumed it is durable,
+// and a crash between the two is flushed by the next call.
 import { describe, expect, it } from "vitest";
-import { E2eeError, withSession, type MessageV2 } from "../src/index.js";
-import { CONV, Device } from "./app.js";
-import { testClock } from "./helpers.js";
-import { Crash, type CrashPoint } from "./store.js";
+import { withSession } from "../src/withSession.js";
+import type {
+  KeyStore,
+  MessageV3,
+  SessionState,
+  WithSessionFn,
+} from "../src/types.js";
+import { adOf, CONV, found, party, send } from "./helpers.js";
+import { Crash, MemStore } from "./store.js";
 
-const pair = (transactional = true) => {
-  const clock = testClock();
-  return [
-    new Device("alice", clock, transactional),
-    new Device("bob", clock, transactional),
-  ] as const;
-};
+const utf8 = (s: string) => new TextEncoder().encode(s);
+type S = { pendingPrekeyDelete?: number; peerDeviceId: string };
+const view = (s: SessionState | null) => s as unknown as S;
 
-async function rejectsCode(p: Promise<unknown>, code: string) {
-  const err = await p.then(
-    () => null,
-    (x: unknown) => x,
-  );
-  expect(err).toBeInstanceOf(E2eeError);
-  expect((err as E2eeError).code).toBe(code);
+/** A founding message from A, and B with its prekey in a store. */
+function setup(transactional = true) {
+  const a = party("ws-a");
+  const b = party("ws-b");
+  found(a, b);
+  const store = new MemStore(transactional);
+  store.prekeys.set(1, b.prekeys.get(1)!);
+  const m = send(a, b, "hello");
+  return { a, b, store, m };
 }
 
-describe("withSession basics (SPEC §10.2)", () => {
-  it("first contact: accept, persist, then flush OTP delete and replay record", async () => {
-    const [a, b] = pair();
-    const m = await a.send(b, "hello");
-    expect(b.store.otps.has(1)).toBe(true);
-    expect(await b.receive(a, m)).toEqual({ text: "hello" });
-    expect(b.store.otps.has(1)).toBe(false);
-    expect([...b.store.replay.get(1)!]).toEqual([
-      b.e.handshakeDigest(m.handshake!),
-    ]);
-    // The lists stay in the stored state as a backup until the next call persists the emptied copy.
-    expect((await b.state(a))!["pendingOtpDeletes"]).toEqual([1]);
-    const writes = b.store.writes.length;
-    await withSession(b.e, b.store, a.id, CONV, async () => ({
-      state: null,
-      tracker: null,
-      result: 0,
-    }));
-    expect(b.store.writes.length).toBe(writes + 2); // flush (null) + emptied state
-    expect(b.store.writes.at(-2)).toMatchObject({
-      serialized: null,
-      opts: { deleteOtpIds: [1] },
-    });
-    expect((await b.state(a))!["pendingOtpDeletes"]).toEqual([]);
-    expect((await b.state(a))!["pendingReplayRecords"]).toEqual([]);
-  });
-
-  it("writes only when something changed", async () => {
-    const [a, b] = pair();
-    await b.receive(a, await a.send(b, "x"));
-    await withSession(b.e, b.store, a.id, CONV, async () => ({
-      state: null,
-      tracker: null,
-      result: 0,
-    }));
-    const n = b.store.writes.length;
-    await withSession(b.e, b.store, a.id, CONV, async (_s, t) => ({
-      state: null,
-      tracker: t,
-      result: 0,
-    }));
-    expect(b.store.writes.length).toBe(n);
-    // A tracker change alone is persisted without touching the session.
-    await withSession(b.e, b.store, a.id, CONV, async (_s, t) => ({
-      state: null,
-      tracker: b.e.recordRecoverySignal(t, "handshake-required"),
-      result: 0,
-    }));
-    expect(b.store.writes.length).toBe(n + 1);
-    expect(b.store.writes.at(-1)!.serialized).toBeNull();
-    expect(b.store.writes.at(-1)!.opts.tracker).toBeDefined();
-  });
-
-  it("validates ids and fn's return; caller and store errors propagate unchanged", async () => {
-    const [a, b] = pair();
-    await rejectsCode(
-      withSession(b.e, b.store, "bad id", CONV, async () => ({
-        state: null,
-        tracker: null,
-        result: 0,
-      })),
-      "E2EE_INVALID_INPUT",
-    );
-    await rejectsCode(
-      withSession(b.e, b.store, a.id, "", async () => ({
-        state: null,
-        tracker: null,
-        result: 0,
-      })),
-      "E2EE_INVALID_INPUT",
-    );
-    await rejectsCode(
-      withSession(b.e, b.store, a.id, CONV, (async () => undefined) as never),
-      "E2EE_INVALID_INPUT",
-    );
-    await rejectsCode(
-      withSession(b.e, b.store, a.id, CONV, 5 as never),
-      "E2EE_INVALID_INPUT",
-    );
-    const boom = new Error("app");
-    await expect(
-      withSession(b.e, b.store, a.id, CONV, async () => Promise.reject(boom)),
-    ).rejects.toBe(boom);
-    b.store.crashAt = "put:before";
-    await expect(
-      withSession(b.e, b.store, a.id, CONV, async (_s, t) => ({
-        state: null,
-        tracker: b.e.recordRecoverySignal(t, "evicted-session"),
-        result: 0,
-      })),
-    ).rejects.toBeInstanceOf(Crash);
-    // An unparsable stored state surfaces as a typed error (consumer rule §19.13).
-    b.store.sessions.set(`${a.id}|${CONV}`, {
-      serialized: "{}",
-      version: 9,
-      tracker: null,
-    });
-    await rejectsCode(
-      withSession(b.e, b.store, a.id, CONV, async () => ({
-        state: null,
-        tracker: null,
-        result: 0,
-      })),
-      "E2EE_UNSUPPORTED_VERSION",
-    );
-  });
-});
-
-describe("D13: the lock prevents ratchet forks under concurrent encrypt", () => {
-  it("concurrent sends get distinct counters and all decrypt", async () => {
-    const [a, b] = pair();
-    await b.receive(a, await a.send(b, "first"));
-    await a.receive(b, await b.send(a, "reply"));
-    const ms = await Promise.all(
-      Array.from({ length: 5 }, (_, i) => a.send(b, `c${i}`)),
-    );
-    expect(new Set(ms.map((m) => m.header.n)).size).toBe(5);
-    for (const m of ms) expect((await b.receive(a, m)).text).toMatch(/^c\d$/);
-  });
-
-  it("without the lock, the version check rejects the forked write", async () => {
-    const clock = testClock();
-    const a = new Device("alice", clock, true, false);
-    const b = new Device("bob", clock);
-    await b.receive(a, await a.send(b, "first"));
-    const results = await Promise.allSettled([a.send(b, "x"), a.send(b, "y")]);
-    expect(results.map((r) => r.status).sort()).toEqual([
-      "fulfilled",
-      "rejected",
-    ]);
-  });
-});
-
-describe("crash injection (SPEC §8.5, §8.6, §10.2)", () => {
-  const points: CrashPoint[] = [
-    "put:before",
-    "put:after-session",
-    "put:mid-device",
-    "put:after",
-    "deleteOtp:before",
-  ];
-  for (const transactional of [true, false])
-    for (const point of points) {
-      if (
-        transactional &&
-        (point === "put:after-session" || point === "put:mid-device")
-      )
-        continue;
-      it(`${transactional ? "transactional" : "non-transactional"} store, crash at ${point}`, async () => {
-        const [a, b] = pair(transactional);
-        const m = await a.send(b, "founding");
-        const digest = b.e.handshakeDigest(m.handshake!);
-        b.store.crashAt = point;
-        const first = await b.receive(a, m).then(
-          (r) => r,
-          (e: unknown) => e,
-        );
-        const persisted = (await b.state(a)) !== null;
-        // Never delete an OTP before the session that used it is durable.
-        if (!persisted) expect(b.store.otps.has(1)).toBe(true);
-        if (first instanceof Crash) {
-          // Restart: if nothing was persisted, redelivery works; otherwise the next call flushes.
-          if (!persisted)
-            expect(await b.receive(a, m)).toEqual({ text: "founding" });
-        } else expect(first).toEqual({ text: "founding" });
-        await withSession(b.e, b.store, a.id, CONV, async () => ({
-          state: null,
-          tracker: null,
-          result: 0,
-        }));
-        expect(b.store.otps.has(1)).toBe(false);
-        expect(b.store.replay.get(1)?.has(digest)).toBe(true);
-        const st = (await b.state(a))!;
-        expect(st["pendingOtpDeletes"]).toEqual([]);
-        expect(st["pendingReplayRecords"]).toEqual([]);
-        // The session still works after recovery from the crash.
-        expect((await b.receive(a, await a.send(b, "after"))).text).toBe(
-          "after",
-        );
+/** B's receive flow (§8, §10): accept when there is no state, then decrypt. */
+const receiveFn =
+  ({ a, b, store, m }: ReturnType<typeof setup>, msg: MessageV3 = m) =>
+  async (state: SessionState | null) => {
+    // §6.4: the caller pre-loads the prekey and passes a synchronous lookup.
+    const prekey = state
+      ? undefined
+      : await store.getPrekey(msg.handshake!.prekeyId);
+    const st =
+      state ??
+      b.e.acceptSession({
+        conversationId: CONV,
+        self: b.device,
+        message: msg,
+        lookupPrekey: () => prekey,
       });
-    }
+    const r = b.e.decrypt({ state: st, message: msg, expectedAd: adOf(a, b) });
+    return { state: r.state, result: new TextDecoder().decode(r.plaintext) };
+  };
 
-  it("a crash inside the step 2 flush is repaired by the next call", async () => {
-    for (const transactional of [true, false]) {
-      const [a, b] = pair(transactional);
-      await b.receive(a, await a.send(b, "x"));
-      b.store.crashAt = "deleteOtp:before";
-      b.store.otps.set(
-        1,
-        b.store.otps.get(1) ?? (b.e.generateOneTimePrekeys(1, 1)[0] as never),
-      );
-      await expect(
-        withSession(b.e, b.store, a.id, CONV, async () => ({
-          state: null,
-          tracker: null,
-          result: 0,
-        })),
-      ).rejects.toBeInstanceOf(Crash);
-      await withSession(b.e, b.store, a.id, CONV, async () => ({
-        state: null,
-        tracker: null,
-        result: 0,
-      }));
-      expect(b.store.otps.has(1)).toBe(false);
-      expect((await b.state(a))!["pendingOtpDeletes"]).toEqual([]);
-    }
-  });
+const stored = (store: MemStore) =>
+  view(JSON.parse(store.sessions.get(CONV)!.serialized) as never);
 
-  it("a replay record for a deleted SPK is ignored by the store", async () => {
-    const [a, b] = pair();
-    const m = await a.send(b, "x");
-    await b.receive(a, m);
-    expect(b.store.replay.get(1)?.size).toBe(1);
-    b.store.spks.delete(1);
-    b.store.replay.delete(1);
-    await withSession(b.e, b.store, a.id, CONV, async () => ({
+describe("withSession (§10)", () => {
+  it("accept: persists the session, then deletes the prekey; the stored copy keeps the field as a backup", async () => {
+    const w = setup();
+    const { b, store } = w;
+    expect(await withSession(b.e, store, CONV, receiveFn(w))).toBe("hello");
+    expect(store.log).toEqual([
+      "put conv-1 v1",
+      "deletePrekey 1",
+      "deletePrekey 1",
+    ]);
+    expect(store.prekeys.has(1)).toBe(false);
+    expect(stored(store).pendingPrekeyDelete).toBe(1);
+    // The next call flushes (idempotently) and persists the cleared copy, even if fn changes nothing.
+    let seen: SessionState | null = null;
+    await withSession(b.e, store, CONV, async (s) => {
+      seen = s;
+      return { state: null, result: 0 };
+    });
+    expect(view(seen).pendingPrekeyDelete).toBeUndefined();
+    expect(stored(store).pendingPrekeyDelete).toBeUndefined();
+    expect(store.log.slice(3)).toEqual(["deletePrekey 1", "put conv-1 v2"]);
+    // And then nothing more to flush: a no-op call writes nothing.
+    await withSession(b.e, store, CONV, async () => ({
       state: null,
-      tracker: null,
       result: 0,
     }));
-    expect(b.store.replay.has(1)).toBe(false);
+    expect(store.log).toHaveLength(5);
   });
-});
 
-describe("R5-1: recovery driven through withSession", () => {
-  it("first sighting → second sighting → re-initiation → control message restores delivery", async () => {
-    const [a, b] = pair();
-    await b.receive(a, await a.send(b, "1"));
-    await a.receive(b, await b.send(a, "2"));
-    // Bob loses the session (e.g. evicted, or deleted by a GC path).
-    await b.deleteSession(a);
-    const lost1 = await a.send(b, "lost 1");
-    expect(await b.receive(a, lost1)).toMatchObject({
-      error: "E2EE_HANDSHAKE_REQUIRED",
-      reason: "handshake-required",
-    });
-    const tracker1 = b.store.sessions.get(`${a.id}|${CONV}`)!.tracker!;
-    expect(JSON.parse(tracker1).sightings).toHaveLength(1);
-    expect(await b.maybeRecover(a)).toBeNull();
-    b.clock.advance(10 * 60 * 1000);
-    expect(await b.receive(a, await a.send(b, "lost 2"))).toMatchObject({
-      error: "E2EE_HANDSHAKE_REQUIRED",
-    });
-    const control = (await b.maybeRecover(a)) as MessageV2;
-    expect(control.handshake).toBeDefined();
-    const t = JSON.parse(b.store.sessions.get(`${a.id}|${CONV}`)!.tracker!) as {
-      attempts: number;
-      window: string[];
+  it("non-transactional crash after the session write: the prekey survives, and the next call deletes it", async () => {
+    const w = setup(false);
+    const { b, store } = w;
+    store.crashAt = "put:after-session";
+    await expect(
+      withSession(b.e, store, CONV, receiveFn(w)),
+    ).rejects.toBeInstanceOf(Crash);
+    expect(store.prekeys.has(1)).toBe(true);
+    expect(stored(store).pendingPrekeyDelete).toBe(1);
+    await withSession(b.e, store, CONV, async () => ({
+      state: null,
+      result: 0,
+    }));
+    expect(store.prekeys.has(1)).toBe(false);
+    expect(stored(store).pendingPrekeyDelete).toBeUndefined();
+  });
+
+  it("crash before withSession's own deletePrekey: putSession already deleted it; the next call persists the cleared field", async () => {
+    const w = setup(false);
+    const { b, store } = w;
+    store.crashAt = "deletePrekey:before";
+    await expect(
+      withSession(b.e, store, CONV, receiveFn(w)),
+    ).rejects.toBeInstanceOf(Crash);
+    expect(store.prekeys.has(1)).toBe(false); // deletePrekeyIds, inside putSession
+    expect(stored(store).pendingPrekeyDelete).toBe(1);
+    await withSession(b.e, store, CONV, async () => ({
+      state: null,
+      result: 0,
+    }));
+    expect(stored(store).pendingPrekeyDelete).toBeUndefined();
+    expect(store.log.slice(-2)).toEqual(["deletePrekey 1", "put conv-1 v2"]);
+  });
+
+  it("a crash before the session is written keeps the prekey, so the founding message can be accepted again", async () => {
+    const w = setup();
+    const { b, store } = w;
+    store.crashAt = "put:before";
+    await expect(
+      withSession(b.e, store, CONV, receiveFn(w)),
+    ).rejects.toBeInstanceOf(Crash);
+    expect(store.sessions.has(CONV)).toBe(false);
+    expect(store.prekeys.has(1)).toBe(true);
+    expect(await withSession(b.e, store, CONV, receiveFn(w))).toBe("hello");
+  });
+
+  it("an error thrown by fn persists nothing and propagates unchanged", async () => {
+    const { b, store } = setup();
+    const boom = new Error("boom");
+    await expect(
+      withSession(b.e, store, CONV, async () => {
+        throw boom;
+      }),
+    ).rejects.toBe(boom);
+    expect(store.log).toEqual([]);
+  });
+
+  it("an error from putSession propagates unchanged, and no prekey is deleted", async () => {
+    const w = setup();
+    const { b, store } = w;
+    const err = new Error("version mismatch");
+    const failing = {
+      ...bind(store),
+      putSession: async () => {
+        throw err;
+      },
     };
-    expect(t.attempts).toBe(1);
-    expect(t.window).toHaveLength(1);
-    expect(await a.receive(b, control)).toEqual({ text: "session-refresh" });
-    expect((await b.receive(a, await a.send(b, "restored"))).text).toBe(
-      "restored",
+    await expect(withSession(b.e, failing, CONV, receiveFn(w))).rejects.toBe(
+      err,
     );
-    const after = JSON.parse(
-      b.store.sessions.get(`${a.id}|${CONV}`)!.tracker!,
-    ) as { attempts: number; sightings: string[] };
-    expect(after.attempts).toBe(0);
-    expect(after.sightings).toEqual([]);
+    expect(store.prekeys.has(1)).toBe(true);
+    expect(store.log).toEqual([]);
+  });
+
+  it("fn's result must be a plain object; its state must belong to this conversation and peer", async () => {
+    const { a, b, store } = setup();
+    await expectCodeAsync(
+      withSession(b.e, store, CONV, (async () => new Map()) as never),
+      "E2EE_INVALID_INPUT",
+    );
+    // A's state for conv-1, saved under another conversation id.
+    await expectCodeAsync(
+      withSession(a.e, store, "conv-2", async () => ({
+        state: a.state,
+        result: 0,
+      })),
+      "E2EE_INVALID_INPUT",
+    );
+    // A state with another peer replacing a stored one.
+    const s1 = new MemStore();
+    await withSession(a.e, s1, CONV, async () => ({
+      state: a.state,
+      result: 0,
+    }));
+    const c = party("ws-c");
+    const b2 = party("ws-b2");
+    found(c, b2);
+    await expectCodeAsync(
+      withSession(a.e, s1, CONV, async () => ({ state: c.state, result: 0 })),
+      "E2EE_INVALID_INPUT",
+    );
+  });
+
+  it("a candidate state is refused (its prekey keys never reach storage)", async () => {
+    const { b, store, m } = setup();
+    const cand = b.e.acceptSession({
+      conversationId: CONV,
+      self: b.device,
+      message: m,
+      lookupPrekey: (id) => b.prekeys.get(id),
+    });
+    await expectCodeAsync(
+      withSession(b.e, store, CONV, async () => ({ state: cand, result: 0 })),
+      "E2EE_INVALID_STATE",
+    );
+    expect(store.sessions.size).toBe(0);
+  });
+
+  it("argument checks run before the lock", async () => {
+    const { b, store } = setup();
+    const fn: WithSessionFn<number> = async () => ({ state: null, result: 0 });
+    await expectCodeAsync(
+      withSession(b.e, store, "a b", fn),
+      "E2EE_INVALID_INPUT",
+    );
+    await expectCodeAsync(
+      withSession(b.e, store, CONV, null as never),
+      "E2EE_INVALID_INPUT",
+    );
+    for (const k of [
+      "getSession",
+      "putSession",
+      "deleteSession",
+      "getPrekey",
+      "deletePrekey",
+      "withLock",
+    ])
+      await expectCodeAsync(
+        withSession(b.e, { ...bind(store), [k]: undefined } as never, CONV, fn),
+        "E2EE_INVALID_INPUT",
+      );
+  });
+
+  it("the lock serialises concurrent sends: no ratchet fork", async () => {
+    const a = party("lock-a");
+    const b = party("lock-b");
+    found(a, b);
+    const store = new MemStore();
+    await withSession(a.e, store, CONV, async () => ({
+      state: a.state,
+      result: 0,
+    }));
+    const sendOne = () =>
+      withSession(a.e, store, CONV, async (s) => {
+        const r = a.e.encrypt({
+          state: s!,
+          plaintext: utf8("x"),
+          ad: adOf(a, b),
+        });
+        return { state: r.state, result: r.message.header.n };
+      });
+    expect(await Promise.all([sendOne(), sendOne(), sendOne()])).toEqual([
+      0, 1, 2,
+    ]);
+    // Without the lock the same code forks (each call reads version 1).
+    const loose = new MemStore(true, false);
+    await withSession(a.e, loose, CONV, async () => ({
+      state: a.state,
+      result: 0,
+    }));
+    const r = await Promise.allSettled([
+      withSession(a.e, loose, CONV, async (s) => ({
+        state: a.e.encrypt({ state: s!, plaintext: utf8("x"), ad: adOf(a, b) })
+          .state,
+        result: 0,
+      })),
+      withSession(a.e, loose, CONV, async (s) => ({
+        state: a.e.encrypt({ state: s!, plaintext: utf8("y"), ad: adOf(a, b) })
+          .state,
+        result: 0,
+      })),
+    ]);
+    expect(r.filter((x) => x.status === "rejected")).toHaveLength(1);
   });
 });
 
-describe("review round 2 regressions", () => {
-  it("withSession itself deletes OTPs (store ignores deleteOtpIds)", async () => {
-    const [a, b] = pair();
-    b.store.ignoreDeleteOtpIds = true;
-    await b.receive(a, await a.send(b, "x"));
-    expect(b.store.otps.has(1)).toBe(false);
-  });
+function bind(store: MemStore): KeyStore {
+  return {
+    getSession: store.getSession.bind(store),
+    putSession: store.putSession.bind(store),
+    deleteSession: store.deleteSession.bind(store),
+    getPrekey: store.getPrekey.bind(store),
+    deletePrekey: store.deletePrekey.bind(store),
+    withLock: store.withLock.bind(store),
+  };
+}
 
-  it("a crash inside the step 2 flush write is repaired, for every point and order", async () => {
-    const points: CrashPoint[] = [
-      "put:before",
-      "put:after-session",
-      "put:mid-device",
-      "put:after",
-    ];
-    for (const transactional of [true, false])
-      for (const replayFirst of [false, true])
-        for (const point of points) {
-          const [a, b] = pair(transactional);
-          b.store.replayFirst = replayFirst;
-          const m = await a.send(b, "x");
-          b.store.otps.set(1, b.store.otps.get(1)!);
-          // Persist the state with pending lists but no device records (crash right after).
-          b.store.crashAt = transactional ? "put:before" : "put:after-session";
-          await b.receive(a, m).catch(() => undefined);
-          if ((await b.state(a)) === null)
-            await b.receive(a, m).catch(() => undefined);
-          b.store.crashAt = point;
-          await withSession(b.e, b.store, a.id, CONV, async () => ({
-            state: null,
-            tracker: null,
-            result: 0,
-          })).catch(() => undefined);
-          await withSession(b.e, b.store, a.id, CONV, async () => ({
-            state: null,
-            tracker: null,
-            result: 0,
-          }));
-          expect(
-            b.store.otps.has(1),
-            `${transactional} ${replayFirst} ${point}`,
-          ).toBe(false);
-          expect(
-            b.store.replay.get(1)?.has(b.e.handshakeDigest(m.handshake!)),
-          ).toBe(true);
-          expect((await b.state(a))!["pendingOtpDeletes"]).toEqual([]);
-        }
-  });
-
-  it("rejects bad fn results, foreign states, bad trackers and incomplete stores", async () => {
-    const [a, b] = pair();
-    await b.receive(a, await a.send(b, "x"));
-    await rejectsCode(
-      withSession(b.e, b.store, a.id, CONV, (async () => []) as never),
-      "E2EE_INVALID_INPUT",
-    );
-    await rejectsCode(
-      withSession(b.e, b.store, "someone-else", CONV, async () => ({
-        state: b.e.parseState(
-          (await b.state(a)) ? JSON.stringify(await b.state(a)) : "",
-        ),
-        tracker: null,
-        result: 0,
-      })),
-      "E2EE_INVALID_INPUT",
-    );
-    await rejectsCode(
-      withSession(b.e, b.store, a.id, CONV, async () => ({
-        state: null,
-        tracker: { v: 1, sightings: [], attempts: -1, window: [] },
-        result: 0,
-      })),
-      "E2EE_INVALID_STATE",
-    );
-    await withSession(b.e, b.store, a.id, CONV, async (_s, t) => ({
-      state: null,
-      tracker: b.e.recordRecoverySignal(t, "evicted-session"),
-      result: 0,
-    }));
-    await rejectsCode(
-      withSession(b.e, b.store, a.id, CONV, async () => ({
-        state: null,
-        tracker: { v: 1, sightings: [], attempts: -1, window: [] },
-        result: 0,
-      })),
-      "E2EE_INVALID_STATE",
-    );
-    const n = b.store.writes.length;
-    await withSession(b.e, b.store, a.id, CONV, async () => ({
-      state: null,
-      tracker: undefined as never,
-      result: 0,
-    }));
-    expect(b.store.writes.length).toBe(n);
-    const { withLock: _w, ...noLock } = b.store as unknown as Record<
-      string,
-      unknown
-    >;
-    void _w;
-    await rejectsCode(
-      withSession(
-        b.e,
-        Object.assign(Object.create(null), noLock) as never,
-        a.id,
-        CONV,
-        async () => ({ state: null, tracker: null, result: 0 }),
-      ),
-      "E2EE_INVALID_INPUT",
-    );
-    await rejectsCode(
-      withSession(b.e, null as never, a.id, CONV, async () => ({
-        state: null,
-        tracker: null,
-        result: 0,
-      })),
-      "E2EE_INVALID_INPUT",
-    );
-    // A state-only write (send returns tracker null) passes no tracker, so the stored one is untouched.
-    const before = b.store.sessions.get(`${a.id}|${CONV}`)!.tracker;
-    await b.send(a, "y");
-    expect(b.store.writes.at(-1)!.opts.tracker).toBeUndefined();
-    expect(b.store.sessions.get(`${a.id}|${CONV}`)!.tracker).toBe(before);
-  });
-});
+async function expectCodeAsync(p: Promise<unknown>, code: string) {
+  let caught: unknown = null;
+  try {
+    await p;
+  } catch (e) {
+    caught = e;
+  }
+  expect((caught as { code?: string } | null)?.code).toBe(code);
+}

@@ -1,15 +1,40 @@
-// Regenerates every vector in memory and compares it with vectors/*.json byte for byte.
+// SPEC §19: regenerates every v3 vector in memory and compares it with vectors/*.json byte for byte.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { buildVectors } from "../scripts/vectors.js";
 
-it("vectors/*.json reproduce byte for byte", () => {
+const REQUIRED = [
+  "bundle-v3.json",
+  "invite-v3.json",
+  "x3dh-v3.json",
+  "ratchet-linear-v3.json",
+  "ratchet-skip-v3.json",
+  "ratchet-interleaved-v3.json",
+  "aead-ad-v3.json",
+  "padding.json",
+  "wire-size-v3.json",
+  "fingerprint.json",
+  "safety-number-v2.json",
+  "report-v3.json",
+  "state-schema-v3.json",
+  "handshake-resend-v3.json",
+  "jcs.json",
+  "negative-v3.json",
+];
+
+it("vectors/*.json: the §19 set, and each reproduces byte for byte", () => {
   const files = buildVectors();
-  expect(Object.keys(files)).toHaveLength(22);
-  for (const [name, text] of Object.entries(files))
-    expect(
-      text ===
-        readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"),
-      name,
-    ).toBe(true);
+  expect(Object.keys(files).sort()).toEqual([...REQUIRED].sort());
+  for (const [name, text] of Object.entries(files)) {
+    let cur = "";
+    try {
+      cur = readFileSync(
+        new URL(`../vectors/${name}`, import.meta.url),
+        "utf8",
+      );
+    } catch {
+      /* missing: fails below */
+    }
+    expect(text === cur, name).toBe(true);
+  }
 }, 300_000);

@@ -1,0 +1,61 @@
+{
+ "description": "Safety numbers v2 (SPEC §11): idDigest per role, the libsignal chain (5,200 SHA-512 iterations) over it with deviceId as stableId, Fp32 = first 32 bytes, digits30, sorted concatenation; qrPayload = u16be(2) ‖ localFp32 ‖ remoteFp32.",
+ "generator": "scripts/gen-vectors.ts",
+ "version": 2,
+ "iterations": 5200,
+ "initiator": {
+  "deviceId": "alice-dev",
+  "boxPk": "RQ1n13dELGuerR31Fm2tinFVODzp2V6GGsWnlUMD92M",
+  "founding": {
+   "initiatorBoxPk": "RQ1n13dELGuerR31Fm2tinFVODzp2V6GGsWnlUMD92M",
+   "initiatorEphPk": "dOpeYpYu2wupqCp5LunPohAW8x4IRaDIov2nJaHwvmY",
+   "kemCt": "Vk1aM5Z6KiB-IMV4JJpWTgTKrXxKhOz28tV58QVV1A5O4OWOnIz4w9UPy1H-HG7iGYWqwgSPHVH8KmI4wdGSddGl1HmiQwP-8fapTwWzUguG9H_NCG0i3WYdhEAWvUg5XWsKpv_m8nismXOKikJmNY_QlCrSI9h-IySiMnWkZmrkrJo0eDiUCsLNETlJcOrXJzy3P_Qd1cWkW6lsAYvU_x22DdToa2042xZKPK4cQmrbnnr63vL8iYHt_aDViDc57ez0OkAsHfWthlhlIzt-dKNLxfoidSCdWs7wuhCljFcrJMHqoBxWWJuH_R37E9CmTWTjH3Ccwz45X4hKngUZxVTF8YV_u1AEcO5c8qR7DqXs7Rjw-cdD3tAv7-AJkwhTQqGY8_mOyGeeYe5TDjuHq_UMSjCWXT5mXWD_9ZlVUns9RnmqsrZwYKseq8CqiEcHHkUZoYdKX6mHSlEOFDeeLmUKVEnHlpR1-sBpKxu2rN6-bZTBtsPhRqwpYbU32dMbMFmy96SAjzJJWrsEswBi6JGOH7q6ncFRuTVVyCqFjQ8NxX3WiRiK4QI3Yx9f-WQLOKCcjanbm_mVq5uYbGQlyjpfFjZvja4NGV6vK_P_tv81dtjtuVunol5DJseqw8z1oS03orCo_bRJgxdi8zhaLTHFMJNuW27YkfD2h7eAXgBfZYRGZXM0ALb4z8OVlw6m6liiE4u27sQaVTGSgUeatGG0J30SEsO0h9uB_yAs-ZkA3n5NDRczOjhNkgtORUScuyOci-DsQn6CLH93TMJkE2aEnqOiOu9S7fo9D2O0-0q3nw8kmMpEl5HVx1_cS0REPlje3-P4Za7mZDvpLaJS8mekoHNzWaF3Es_O6UKrtPnV3kOtRWpT6YLG6o01Jx43MzwACV088P4mXExwc1TCS4jH7HP9qakZ-na40vpfzX7okH8aKDRJ-9elalBynztLORTl9OjyVwKrCgnx6YgP4FpilcU_NjrnOWdKhj0jEec-7RdX3lMDrfBiknVWfa3Z8y639p8AwTATxbdTHQSs5HLXH5NGqPUPg52fWtIps4FNE-GYBtU5NA_tf1XNxBaysUbfBdqoQgtUDx-LGgyvlB1iqZlg62MWcisHZJVV7Cdv_CNl_zAzkRaGMyQQLJMBq1cV3fdz5DnAjArSQH_KRek3L_gaiNW_f0YrBTHMILZnIuOdqRXUgV-C8XtGcEHjD7xAAjXcoQQgIH0_LHlAOM9iD_hOPiLBZjBsjNu3iyVzm4RAvPh0_zHmtO4JIye1hIAnj7J0f335dDzqM07oEIDtBgn_fhh1d7TY1uOi7yWVUs8X-SVGGDbDy3VIOwk7QVCHwu-uUzPU2KnrO3nKNyoSt6lBJUesuLa_MW1BbIsLixVbVev-OLYPVHBvDvCt5XrQdKV6ygFBszZa9OZ08ex7XyQvcR71qbIhPsZhruCRS5AHZ3He7Xw2tzvK_Yx_sSqzaf6GSW0Ms2fmuAQ4x1BZ-5WBcXUV-ZIkXG99hPm7NUGp7hhyb5yU-6tqKLJJMvtekgwKhJLY5W-rQfGxruUFjYhGPURZQXLTrgY-_6oycda5Uxtoo2QknCNwn-auO4skCVynRU2AEr84lmk3ZaI5e_gmZblmj5wP4osz5f05hyBLPbGmyBNGJRHq2dnp9JHG25ckmmXUUqvXH0wDGJNfIs-sn4Ceb-yNQngSZuaaV1Q4bjsZCzEgZlvybLee3oozapNksYqCSjMTMM9qyOY5sBUmfsuvPNNS5VThTEgC-roZHZjI-tMaxOleGOqCsLef2LsAYBA2X0BPKdL__cfzKTtUhh5_dUM5819casM-2QyIwo4Nz1H0nA6aJpUpMut_wUGgrUkhyiDw2bYlHGLpoJy8QquKDuKc6obnrpwAcYOa_CZzMAlsFroT7zGt89-Jl2Lg57y3VktEyaHpJcb-oQC-qA6EAzF49lrC7YGq_sRbUFIhEmcwTyD2t0RerAavuQSZdon--raz3D8_o8OWnQII1pcERhbyeQylM1OH53NOCP_yPz5Rf-UqSjg0LF3jGMuNICoePvXsp8-cIWjtNeqHwx-AAZ_891TPJS4",
+   "prekeyId": 1,
+   "pskTag": "qcZgSAkK2iPZK_P9tjRUywY7cE8YtsvCdwUQ5vsSLKQ",
+   "v": 3
+  },
+  "foundingDigest": "3ce4ef30329703c07bf1d4049fe377e5d18ac60f14db7770dfc36f3fdcad45e7",
+  "idDigest": "72a16fa07e8d6ae34962e4fae58ed8c0843a3de64bfd6d20024a3396b3733e0a",
+  "fp32": "188e1115df3decc4de0bd230783f1acbfb27fb9840f230a4f5b3aff8ab340fce",
+  "digits30": "994872993119002626168117355540"
+ },
+ "responder": {
+  "deviceId": "bob-dev",
+  "boxPk": "wDPjI84QHeJWOu8Bl-evKXqFVvXZkQ6puy4escJWY14",
+  "responderPrekeyDigest": "sY1-b-MLLlyvZGRRqypLWpda3Ho830w1HZXhE17CaH4",
+  "idDigest": "17eefab68fa799a0ca15d49e281b1d763f3c32c73220498e8fb22a9df8eecafb",
+  "fp32": "8c2382966e06fc229457934d53edc7fb19ffbc3da077aa427c829f8b3f078e9a",
+  "digits30": "821902840738503815651420451463"
+ },
+ "digits": "821902840738503815651420451463994872993119002626168117355540",
+ "groups": [
+  "82190",
+  "28407",
+  "38503",
+  "81565",
+  "14204",
+  "51463",
+  "99487",
+  "29931",
+  "19002",
+  "62616",
+  "81173",
+  "55540"
+ ],
+ "qrPayloadInitiator": "0002188e1115df3decc4de0bd230783f1acbfb27fb9840f230a4f5b3aff8ab340fce8c2382966e06fc229457934d53edc7fb19ffbc3da077aa427c829f8b3f078e9a",
+ "qrPayloadResponder": "00028c2382966e06fc229457934d53edc7fb19ffbc3da077aa427c829f8b3f078e9a188e1115df3decc4de0bd230783f1acbfb27fb9840f230a4f5b3aff8ab340fce",
+ "verify": [
+  {
+   "name": "each side scans the other",
+   "result": true
+  },
+  {
+   "name": "a side scans itself",
+   "result": false
+  },
+  {
+   "name": "version 1 payload",
+   "result": false
+  }
+ ]
+}

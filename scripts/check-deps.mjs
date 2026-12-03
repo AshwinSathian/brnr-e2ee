@@ -3,7 +3,13 @@
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
-const ALLOWED = ["@noble/ciphers", "@noble/curves", "@noble/hashes", "zod"];
+const ALLOWED = [
+  "@noble/ciphers",
+  "@noble/curves",
+  "@noble/hashes",
+  "@noble/post-quantum",
+  "zod",
+];
 const LICENCES = new Set([
   "MIT",
   "ISC",

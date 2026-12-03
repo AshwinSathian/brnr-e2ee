@@ -1,30 +1,30 @@
-// Report disclosure (SPEC §14).
+// Report disclosure (SPEC §12, with MessageV3).
 import {
   b64uDecode,
   b64uEncode,
+  copyBytes,
   isOpaqueId,
   utf8DecodeStrict,
   utf8Encode,
-  copyBytes,
 } from "./codec.js";
-import { fail } from "./errors.js";
-import { aeadOpen, ctEqual } from "./primitives.js";
+import { E2eeError, fail } from "./errors.js";
+import { readParams } from "./parse.js";
+import { chachaOpen, ctEqual } from "./primitives.js";
 import { aadOf, unpad } from "./ratchet.js";
-import { readParams } from "./schemas.js";
-import type { ReportDisclosureV1 } from "./types.js";
+import type { ReportDisclosure } from "./types.js";
 import { parseMessage } from "./x3dh.js";
 
-export function buildReportDisclosure(items: unknown): ReportDisclosureV1 {
+export function buildReportDisclosure(items: unknown): ReportDisclosure {
   let list: unknown[] = [];
   try {
     if (Array.isArray(items)) list = Array.from(items as unknown[]);
   } catch {
-    // A Proxy that throws while being read counts as no items (SPEC §4.8).
+    // A Proxy that throws while being read counts as no items (SPEC §3.9).
   }
   if (list.length < 1)
     return fail("E2EE_INVALID_INPUT", "at least one item is required");
   return {
-    v: 1,
+    v: 3,
     items: list.map((x) => {
       const p = readParams(x, [
         "envelopeId",
@@ -52,7 +52,7 @@ export function buildReportDisclosure(items: unknown): ReportDisclosureV1 {
   };
 }
 
-/** Never throws (SPEC §14, §4.8). */
+/** Never throws on any input. Opens the message with messageKey and compares the plaintext in constant time. */
 export function verifyReportDisclosureItem(item: unknown): boolean {
   try {
     const p = readParams(item, [
@@ -67,7 +67,7 @@ export function verifyReportDisclosureItem(item: unknown): boolean {
     const key = b64uDecode(p.messageKey, 32);
     if (expected === null || key === null) return false;
     const m = parseMessage(p.message);
-    const padded = aeadOpen(
+    const padded = chachaOpen(
       key,
       b64uDecode(m.nonce) as Uint8Array,
       b64uDecode(m.ciphertext) as Uint8Array,
@@ -75,7 +75,9 @@ export function verifyReportDisclosureItem(item: unknown): boolean {
     );
     if (padded === null) return false;
     return ctEqual(unpad(padded), expected);
-  } catch {
-    return false;
+  } catch (e) {
+    // Hostile arguments surface as E2eeError (readParams, parseMessage); anything else is a library bug.
+    if (e instanceof E2eeError) return false;
+    throw e;
   }
 }

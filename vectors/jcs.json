@@ -1,5 +1,5 @@
 {
- "description": "RFC 8785 subset (SPEC §4.6) and raw-bytes ordering (SPEC §1)",
+ "description": "RFC 8785 subset (SPEC §3.7) and raw-bytes ordering (SPEC §1)",
  "cases": [
   {
    "input": {
@@ -16,9 +16,9 @@
     "\r": "r",
     "ö": "x",
     "😀": "g",
-    "דּ": "h"
+    "דּ": "h"
    },
-   "output": "{\"\\r\":\"r\",\"1\":\"o\",\"ö\":\"x\",\"€\":\"e\",\"😀\":\"g\",\"דּ\":\"h\"}"
+   "output": "{\"\\r\":\"r\",\"1\":\"o\",\"ö\":\"x\",\"דּ\":\"h\",\"€\":\"e\",\"😀\":\"g\"}"
   },
   {
    "input": {

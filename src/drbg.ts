@@ -1,4 +1,4 @@
-// HMAC-DRBG (SHA-256, NIST SP 800-90A §10.1.2) for deterministic test tapes (SPEC §15).
+// HMAC-DRBG (SHA-256, NIST SP 800-90A §10.1.2) for deterministic test tapes (SPEC §13).
 // Test-only: exported from brnr-e2ee/testing, never used by the protocol.
 import { concat, utf8 } from "./codec.js";
 import { hmacSha256 } from "./primitives.js";
@@ -41,9 +41,15 @@ export interface TapeEntry {
   bytes: Uint8Array;
 }
 
-/** SPEC §15 test RNG (branded: createE2ee needs dangerouslyAllowTestRng): entropy = seed, empty nonce, personalisation "e2ee/v2/test", one Generate per draw. */
-export function drbgRng(seed: Uint8Array): { rng: Rng; tape: TapeEntry[] } {
-  const d = new HmacDrbg(seed, new Uint8Array(0), utf8("e2ee/v2/test"));
+/**
+ * SPEC §13 test RNG (branded: createE2ee needs dangerouslyAllowTestRng): entropy = seed, empty nonce,
+ * personalisation "e2ee/v3/test" by default, one Generate per draw.
+ */
+export function drbgRng(
+  seed: Uint8Array,
+  personalization = "e2ee/v3/test",
+): { rng: Rng; tape: TapeEntry[] } {
+  const d = new HmacDrbg(seed, new Uint8Array(0), utf8(personalization));
   const tape: TapeEntry[] = [];
   const draw: Rng = (n, purpose) => {
     const bytes = d.generate(n);

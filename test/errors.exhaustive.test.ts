@@ -1,362 +1,303 @@
-// SPEC §16: every row is driven through the public API. Each implementing step adds its drivers;
-// the last test asserts that every code in the closed union has at least one.
+// SPEC §14: every row is driven through the v3 public API. The code list is written out here from
+// the spec, not imported, so a code added to or dropped from §14 must change this file.
 import { describe, expect, it } from "vitest";
-import {
-  createE2ee,
-  E2EE_ERROR_CODES,
-  E2eeError,
-  isE2eeError,
-  type E2eeErrorCode,
-} from "../src/index.js";
 import { b64uDecode, b64uEncode } from "../src/codec.js";
-import { aeadSeal } from "../src/primitives.js";
-import { aadOf, pad } from "../src/ratchet.js";
-import { fail } from "../src/errors.js";
-import { expectCode, makeE2ee, testClock } from "./helpers.js";
+import { E2EE_ERROR_CODES } from "../src/errors.js";
+import { chachaSeal, hmacSha256 } from "../src/primitives.js";
+import { aadOf, messageKey, pad } from "../src/ratchet.js";
+import { createE2ee } from "../src/e2ee.js";
+import type { MessageV3, SessionState } from "../src/types.js";
 import {
-  adFrom,
-  bundleOf,
+  adOf,
   CONV,
-  initiate,
+  expectCode,
+  found,
+  makeE2ee,
+  pair,
   party,
   receive,
+  scriptedE2ee,
   send,
-  V1,
-  type Party,
-} from "./parties.js";
-import type { MessageV2, SessionState } from "../src/index.js";
+} from "./helpers.js";
 
-// Two parties with an established session, plus an unanswered founding message.
-const clock = testClock();
-const A = party("ea", clock);
-const B = party("eb", clock);
-initiate(A, B);
-const founding = send(A, "f");
-const accept = (m: MessageV2, over: Record<string, unknown> = {}) =>
-  B.e.acceptSession({
+const SPEC_14 = [
+  "E2EE_UNSUPPORTED_VERSION",
+  "E2EE_UNSUPPORTED_SUITE",
+  "E2EE_INVALID_INPUT",
+  "E2EE_INVALID_STATE",
+  "E2EE_INVALID_KEY",
+  "E2EE_IDENTITY_MISMATCH",
+  "E2EE_PREKEY_UNKNOWN",
+  "E2EE_HANDSHAKE_REQUIRED",
+  "E2EE_SESSION_EXISTS",
+  "E2EE_SKIP_TOO_LARGE",
+  "E2EE_DUPLICATE_MESSAGE",
+  "E2EE_DECRYPT_FAILED",
+  "E2EE_INVALID_PADDING",
+  "E2EE_PLAINTEXT_TOO_LARGE",
+  "E2EE_AD_MISMATCH",
+  "E2EE_RNG_UNAVAILABLE",
+] as const;
+const DELETED = [
+  "E2EE_BUNDLE_SIGNATURE_INVALID",
+  "E2EE_DEVICE_LIST_INVALID",
+  "E2EE_SPK_UNKNOWN",
+  "E2EE_OTP_UNKNOWN",
+  "E2EE_SESSION_CONFLICT",
+];
+type Code = (typeof SPEC_14)[number];
+
+// Fixtures.
+const { e } = makeE2ee("errors-v3");
+const bob = e.generateIdentity("bob");
+const prekey = e.generatePrekey({ conversationId: CONV, prekeyId: 1 });
+const bundle = e.buildBundle({ device: bob, prekey });
+const raw = (s: string) => b64uDecode(s)!;
+const { a, b } = pair("errors-v3");
+const live = send(a, b, "live");
+
+const founding = () => {
+  const x = party("errors-x");
+  const y = party("errors-y");
+  found(x, y);
+  return { x, y, m: send(x, y, "f") };
+};
+const accept = (m: unknown, lookup: (id: number) => unknown) => () => {
+  const { y } = founding();
+  return y.e.acceptSession({
     conversationId: CONV,
-    self: B.device,
-    expectedPeerBoxPk: A.device.boxPk,
-    expectedPeerSignPk: A.device.signPk,
-    message: m,
-    lookupSpk: (id: number) => B.spks.get(id),
-    lookupOtp: (id: number) => B.otps.get(id),
-    seenHandshake: () => false,
-    ...over,
-  } as never);
-const cand = accept(founding);
-receive(B, A, founding);
-receive(A, B, send(B, "r"));
-const live = send(A, "live");
-const dec = (st: SessionState | null, m: MessageV2, ad = adFrom(A)) =>
-  B.e.decrypt({ state: st as SessionState, message: m, expectedAd: ad });
-const afterRatchet = ((): [Party, MessageV2] => {
-  const C = party("ec", clock);
-  initiate(C, B, false);
-  return [C, send(C, "c")];
-})();
+    self: y.device,
+    message: m as MessageV3,
+    lookupPrekey: lookup as never,
+  });
+};
+const dec =
+  (st: SessionState, m: unknown, ad = adOf(a, b)) =>
+  () =>
+    b.e.decrypt({ state: st, message: m as MessageV3, expectedAd: ad });
 
-const { e } = makeE2ee("errors");
-const dev = e.generateDeviceIdentity("dev-e");
-const spk = e.generateSignedPrekey(dev, 1);
-const bundle = e.buildDeviceBundle({ device: dev, spk });
-const other = e.generateDeviceIdentity("dev-o");
-const SMALL = b64uEncode(Uint8Array.of(1, ...new Uint8Array(31)));
-
-type Driver = [string, () => unknown];
-const drivers: Partial<Record<E2eeErrorCode, Driver[]>> = {
+const drivers: Record<Code, Array<[string, () => unknown]>> = {
   E2EE_UNSUPPORTED_VERSION: [
-    ["bundle v", () => e.verifyDeviceBundle({ ...bundle, v: 3 } as never)],
+    ["bundle v 2", () => e.parseBundle({ ...bundle, v: 2 })],
+    ["1.x state", () => e.parseState(JSON.stringify({ v: 2 }))],
+  ],
+  E2EE_UNSUPPORTED_SUITE: [
+    ["bundle suite", () => e.parseBundle({ ...bundle, suite: "x" })],
+    ["message suite", () => e.parseMessage({ ...live, suite: "x" })],
   ],
   E2EE_INVALID_INPUT: [
+    ["bad deviceId", () => e.generateIdentity("a b")],
     [
-      "wrong key length",
-      () => e.verifyDeviceBundle({ ...bundle, deviceBoxPk: "AA" }),
-    ],
-    [
-      "bad generateOneTimePrekeys bounds",
-      () => e.generateOneTimePrekeys(1, 1001),
-    ],
-    [
-      "v2 message without expectedPeerSignPk",
-      () => accept(founding, { expectedPeerSignPk: undefined }),
-    ],
-    [
-      "suite shape (v1 AD in a v2 message)",
+      "handshake to an initiator",
       () => {
-        const { recipientDeviceId: _r, ...ad } = live.ad as typeof live.ad & {
-          recipientDeviceId: string;
-        };
-        return B.e.parseMessage({ ...live, ad });
+        const r = send(b, a, "x");
+        return a.e.decrypt({
+          state: a.state!,
+          message: {
+            ...r,
+            handshake: (a.state as unknown as { founding: unknown }).founding,
+          } as MessageV3,
+          expectedAd: adOf(b, a),
+        });
       },
+    ],
+    [
+      "createInvite with another prekey",
+      () =>
+        e.createInvite({
+          conversationId: CONV,
+          bundle,
+          prekey: e.generatePrekey({ conversationId: CONV, prekeyId: 2 }),
+        }),
     ],
   ],
   E2EE_INVALID_STATE: [
-    ["serializeState on a candidate", () => B.e.serializeState(cand)],
+    ["state not JSON", () => e.parseState("{")],
     [
-      "callback key mismatch",
-      () =>
-        accept(founding, {
-          lookupSpk: () => ({ ...B.spks.get(1)!, spkId: 7 }),
-        }),
+      "serialize a candidate",
+      () => {
+        const { y, m } = founding();
+        return y.e.serializeState(accept(m, (id) => y.prekeys.get(id))());
+      },
     ],
     [
-      "key pair fails §4",
-      () => e.generateSignedPrekey({ ...dev, boxSk: "x" }, 1),
+      "Ns at 2^31-1",
+      () =>
+        a.e.encrypt({
+          state: { ...a.state!, ns: 2 ** 31 - 1 } as never,
+          plaintext: new Uint8Array(1),
+          ad: adOf(a, b),
+        }),
     ],
   ],
   E2EE_INVALID_KEY: [
     [
-      "small-order Ed25519",
-      () => e.verifyDeviceBundle({ ...bundle, deviceSignPk: SMALL }),
-    ],
-  ],
-  E2EE_BUNDLE_SIGNATURE_INVALID: [
-    [
-      "deviceBoxPkSig",
-      () => e.verifyDeviceBundle({ ...bundle, deviceBoxPk: other.boxPk }),
-    ],
-    ["spkSig", () => e.verifyDeviceBundle({ ...bundle, spkId: 2 })],
-  ],
-  E2EE_UNSUPPORTED_SUITE: [
-    [
-      "message suite not in SUITES",
-      () => B.e.parseMessage({ ...live, suite: "zz" }),
-    ],
-    [
-      "no common suite with a bundle",
-      () =>
-        A.e.initiateSession({
-          conversationId: CONV,
-          self: A.device,
-          peerBundle: B.e.buildDeviceBundle({
-            device: B.device,
-            spk: B.e.generateSignedPrekey(B.device, 9, ["zz-v9"] as never),
-          }),
-        }),
-    ],
-    [
-      "message suite differs from the routed session's",
+      "kemEk fails FIPS 203",
       () => {
-        const { recipientDeviceId: _r, ...ad } = live.ad as typeof live.ad & {
-          recipientDeviceId: string;
-        };
-        const v1Ad = { ...ad, suite: V1 } as MessageV2["ad"];
-        return dec(B.state, { ...live, suite: V1, ad: v1Ad }, v1Ad);
-      },
-    ],
-    [
-      "initiateSession choosing a suite older than existing.suite",
-      () =>
-        A.e.initiateSession({
-          conversationId: CONV,
-          self: A.device,
-          peerBundle: B.e.buildDeviceBundle({
-            device: B.device,
-            spk: B.e.generateSignedPrekey(B.device, 8, [V1]),
-          }),
-          existing: A.state!,
-        }),
-    ],
-    [
-      "message suite not in the SPK's suites",
-      () =>
-        accept(founding, {
-          lookupSpk: () => ({ ...B.spks.get(1)!, suites: ["zz-v9"] }),
-        }),
-    ],
-  ],
-  E2EE_DEVICE_LIST_INVALID: [
-    [
-      "tampered list signature",
-      () => {
-        const acc = e.generateAccountIdentity();
-        const l = e.buildSignedDeviceList({
-          account: acc,
-          accountId: "a",
-          epoch: 1,
-          devices: [
-            {
-              deviceId: "d",
-              deviceSignPk: dev.signPk,
-              deviceBoxPk: dev.boxPk,
-              addedAt: "2026-01-01T00:00:00.000Z",
-            },
-          ],
-        });
-        e.verifySignedDeviceList({ ...l, epoch: 2 });
+        const ek = raw(bundle.kemEk);
+        ek[0] = 0xff;
+        ek[1] = ek[1]! | 0x0f;
+        return e.parseBundle({ ...bundle, kemEk: b64uEncode(ek) });
       },
     ],
   ],
   E2EE_IDENTITY_MISMATCH: [
     [
-      "pin mismatch on acceptSession",
-      () => accept(founding, { expectedPeerBoxPk: other.boxPk }),
-    ],
-    [
-      "signing-key pin mismatch on acceptSession (v2)",
-      () => accept(founding, { expectedPeerSignPk: other.signPk }),
-    ],
-    [
-      "v2 handshake made for another device",
-      () => accept(founding, { self: { ...B.device, deviceId: "eb-other" } }),
-    ],
-    [
-      "peer key mismatch with existing",
+      "wrong commitment",
       () =>
-        A.e.initiateSession({
+        e.initiateSession({
           conversationId: CONV,
-          self: A.device,
-          peerBundle: bundleOf(party("x", clock)),
-          existing: A.state!,
+          self: e.generateIdentity("alice"),
+          peerBundle: bundle,
+          commitment: b64uEncode(new Uint8Array(32)),
+          psk: prekey.psk,
         }),
     ],
   ],
-  E2EE_SPK_UNKNOWN: [
+  E2EE_PREKEY_UNKNOWN: [
     [
-      "lookupSpk returns nothing",
-      () => accept(founding, { lookupSpk: () => undefined }),
-    ],
-  ],
-  E2EE_OTP_UNKNOWN: [
-    [
-      "lookupOtp returns nothing",
-      () => accept(founding, { lookupOtp: () => undefined }),
+      "lookup returns nothing",
+      () => {
+        const { m } = founding();
+        return accept(m, () => undefined)();
+      },
     ],
   ],
   E2EE_HANDSHAKE_REQUIRED: [
-    ["acceptSession without a handshake", () => accept(live)],
     [
-      "unknown sid without a handshake",
-      () =>
-        dec(B.state, {
-          ...live,
-          header: { ...live.header, sid: "AAAAAAAAAAA" },
-        }),
+      "no handshake",
+      () => {
+        const { y, m } = founding();
+        const { handshake: _h, ...rest } = m;
+        return accept(rest, (id) => y.prekeys.get(id))();
+      },
     ],
   ],
-  E2EE_SESSION_CONFLICT: [
+  E2EE_SESSION_EXISTS: [
     [
-      "unknown sid with a new handshake",
-      () => dec(B.state, { ...afterRatchet[1], ad: adFrom(A) }),
+      "another founding on a responder",
+      () => {
+        const a2 = party("errors-a2");
+        a2.device = a.device;
+        found(a2, b, 2);
+        return dec(b.state!, send(a2, b, "again"))();
+      },
     ],
   ],
   E2EE_SKIP_TOO_LARGE: [
     [
-      "skip over MAX_SKIP",
-      () =>
-        dec(B.state, {
-          ...live,
-          header: { ...live.header, n: live.header.n + 1001 },
-        }),
+      "gap over MAX_SKIP",
+      () => {
+        const p = pair("errors-skip");
+        for (let i = 0; i < 1001; i++) send(p.a, p.b, "dropped");
+        return receive(p.b, p.a, send(p.a, p.b, "far"));
+      },
     ],
   ],
   E2EE_DUPLICATE_MESSAGE: [
-    ["replay inside the window", () => dec(B.state, founding)],
     [
-      "held sid in acceptSession({ existing })",
-      () => accept(founding, { existing: B.state }),
-    ],
-    [
-      "device replay set",
-      () => accept(founding, { seenHandshake: () => true }),
+      "replay",
+      () => {
+        const p = pair("errors-dup");
+        const m = send(p.a, p.b, "x");
+        receive(p.b, p.a, m);
+        return receive(p.b, p.a, m);
+      },
     ],
   ],
   E2EE_DECRYPT_FAILED: [
-    ["AEAD failure", () => dec(B.state, { ...live, nonce: "A".repeat(32) })],
     [
-      "step 5.0",
+      "tampered ciphertext",
       () => {
-        const s = party("ef", clock);
-        initiate(s, B);
-        const { handshake: _h, ...m } = send(s, "x");
-        const forged = {
-          ...m,
-          ad: adFrom(B, s),
-          header: { ...m.header, dh: bundleOf(B, false).spkPk },
-        };
-        return s.e.decrypt({
-          state: s.state!,
-          message: forged,
-          expectedAd: adFrom(B, s),
-        });
+        const ct = raw(live.ciphertext);
+        ct[0]! ^= 1;
+        return dec(b.state!, { ...live, ciphertext: b64uEncode(ct) })();
+      },
+    ],
+    [
+      "forged pskTag",
+      () => {
+        const { y, m } = founding();
+        const h = { ...m.handshake!, pskTag: b64uEncode(new Uint8Array(32)) };
+        return accept({ ...m, handshake: h }, (id) => y.prekeys.get(id))();
       },
     ],
   ],
   E2EE_INVALID_PADDING: [
     [
-      "AEAD ok, unpad fails",
+      "AEAD ok, padding bad",
       () => {
-        const key = dec(B.state, live).messageKey;
-        const bad = pad(Uint8Array.of(1));
-        bad[63] = 1;
-        const ct = b64uEncode(
-          aeadSeal(key, b64uDecode(live.nonce)!, bad, aadOf(live)),
+        const x = party("errors-pad-x");
+        const y = party("errors-pad-y");
+        found(x, y);
+        const s0 = x.state as unknown as { cks: string };
+        const m = send(x, y, "x");
+        const key = messageKey(
+          hmacSha256(raw(s0.cks), Uint8Array.of(1)),
+          m.ad,
+          x.device.boxPk,
+          y.device.boxPk,
         );
-        return dec(B.state, { ...live, ciphertext: ct });
+        const bad = pad(new Uint8Array(1));
+        bad[63] = 1;
+        const forged = {
+          ...m,
+          ciphertext: b64uEncode(chachaSeal(key, raw(m.nonce), bad, aadOf(m))),
+        };
+        return receive(y, x, forged);
       },
     ],
   ],
   E2EE_PLAINTEXT_TOO_LARGE: [
     [
-      "plaintext over 8,192",
+      "8,193 bytes",
       () =>
-        A.e.encrypt({
-          state: A.state!,
+        a.e.encrypt({
+          state: a.state!,
           plaintext: new Uint8Array(8193),
-          ad: adFrom(A),
+          ad: adOf(a, b),
         }),
     ],
   ],
   E2EE_AD_MISMATCH: [
     [
       "expectedAd differs",
-      () => dec(B.state, live, { ...adFrom(A), senderDeviceId: "zz" }),
-    ],
-    [
-      "encrypt ad differs",
-      () =>
-        A.e.encrypt({
-          state: A.state!,
-          plaintext: new Uint8Array(1),
-          ad: adFrom(B),
-        }),
+      () => dec(b.state!, live, { ...adOf(a, b), conversationId: "c2" })(),
     ],
   ],
   E2EE_RNG_UNAVAILABLE: [
     [
-      "failed health check",
-      () => createE2ee({ rng: (n) => new Uint8Array(n) }),
+      "health check: constant RNG",
+      () => createE2ee({ rng: (n: number) => new Uint8Array(n) }),
+    ],
+    [
+      "ek equals dhs",
+      () =>
+        scriptedE2ee((n) => new Uint8Array(n).fill(9)).initiateSession({
+          conversationId: CONV,
+          self: e.generateIdentity("alice"),
+          peerBundle: bundle,
+          commitment: e.createInvite({ conversationId: CONV, bundle, prekey })
+            .commitment,
+          psk: prekey.psk,
+        }),
     ],
   ],
 };
 
-describe("E2eeError", () => {
-  it("carries a code from the closed union and frozen details", () => {
-    const err = new E2eeError("E2EE_DECRYPT_FAILED", undefined, {
-      reason: "x",
-    });
-    expect(err.message).toBe("E2EE_DECRYPT_FAILED");
-    expect(err.name).toBe("E2eeError");
-    expect(Object.isFrozen(err.details)).toBe(true);
-    expect(isE2eeError(err)).toBe(true);
-    expect(isE2eeError(new Error("x"))).toBe(false);
-    expect(new E2eeError("E2EE_INVALID_INPUT").details).toBeUndefined();
-    expectCode(() => fail("E2EE_INVALID_KEY"), "E2EE_INVALID_KEY");
-    expect(new Set(E2EE_ERROR_CODES).size).toBe(19);
+describe("SPEC §14", () => {
+  it("16 codes, all in the shared list, none of them deleted", () => {
+    expect(new Set(SPEC_14).size).toBe(16);
+    for (const c of SPEC_14) expect(E2EE_ERROR_CODES).toContain(c);
+    for (const c of DELETED) expect(SPEC_14).not.toContain(c);
   });
-});
 
-describe("every §16 row is reachable", () => {
   it("every code has a driver", () => {
-    for (const code of E2EE_ERROR_CODES)
-      expect(drivers[code]?.length ?? 0, code).toBeGreaterThan(0);
+    for (const c of SPEC_14)
+      expect(drivers[c]?.length ?? 0, c).toBeGreaterThan(0);
   });
-  for (const code of E2EE_ERROR_CODES) {
-    const list = drivers[code] ?? [];
-    for (const [name, fn] of list)
-      it(`${code}: ${name}`, () => {
-        expectCode(fn, code);
-      });
-  }
+
+  for (const code of SPEC_14)
+    for (const [name, fn] of drivers[code])
+      it(`${code}: ${name}`, () => expectCode(fn, code));
 });

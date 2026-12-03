@@ -27,4 +27,11 @@ describe("HMAC-DRBG (SP 800-90A §10.1.2)", () => {
     expect(() => r(24, "dhs")).toThrow(/tape mismatch/);
     expect(b).toHaveLength(24);
   });
+
+  it('personalises with "e2ee/v3/test" by default (SPEC §13)', () => {
+    const seed = new Uint8Array(32).fill(7);
+    const a = drbgRng(seed).rng(32);
+    expect(a).toEqual(drbgRng(seed, "e2ee/v3/test").rng(32));
+    expect(a).not.toEqual(drbgRng(seed, "e2ee/v2/test").rng(32));
+  });
 });
