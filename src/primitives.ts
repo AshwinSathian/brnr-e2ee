@@ -147,6 +147,7 @@ export function chachaOpen(
 }
 
 const KEM_EK_BYTES = 1568;
+const KEM_CT_BYTES = 1568;
 const KEM_Q = 3329;
 
 /**
@@ -187,10 +188,24 @@ export function kemEncaps(
   return { ct: cipherText, ss: sharedSecret };
 }
 
-/** ML-KEM-1024 Decaps_internal. Never fails on a wrong ciphertext: it returns the implicit-rejection key. */
+/**
+ * ML-KEM-1024 Decaps_internal. A wrong ciphertext of the right length never fails: it gives the
+ * implicit-rejection key (SPEC-2.0 §3). A ciphertext of the wrong length → E2EE_INVALID_INPUT (§4.1),
+ * and a `dk` that fails the FIPS 203 §7.3 check → E2EE_INVALID_STATE; callers derive `dk` from a
+ * validated seed, so the second cannot happen without a bug.
+ */
 export function kemDecaps(dk: Uint8Array, ct: Uint8Array): Uint8Array {
+  if (ct.length !== KEM_CT_BYTES)
+    return fail("E2EE_INVALID_INPUT", "ML-KEM ciphertext length");
   ops.kemDecaps++;
-  return ml_kem1024.decapsulate(cp(ct), cp(dk));
+  try {
+    return ml_kem1024.decapsulate(cp(ct), cp(dk));
+  } catch {
+    return fail(
+      "E2EE_INVALID_STATE",
+      "ML-KEM decapsulation key fails the check",
+    );
+  }
 }
 
 /** Constant time for equal lengths; lengths are not secret. */

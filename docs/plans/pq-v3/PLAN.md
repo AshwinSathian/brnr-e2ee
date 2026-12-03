@@ -11,7 +11,7 @@ Done when:
 - `npm run verify && npm run docs && npm run lint:package` exits 0 at the end of every slice (C-VERIFY<n>)
 - `npm run mutation` exits 0 (≥ 90% overall, ≥ 85% per file), run by hand per slice and logged (600 s check cap)
 - `grep -rniE 'ed25519\.(sign|verify|getPublicKey|utils)|ed25519PublicKey|devicelist|recoverytracker|xchacha|"v": ?[12][,}]' src test vectors README.md` finds nothing (C9)
-- `E2EE_ERROR_CODES` equals the 16 codes of SPEC-2.0 §14, each with a driver in `test/errors.exhaustive.test.ts` (C8)
+- `E2EE_ERROR_CODES` equals the 16 codes of SPEC-2.0 §14 (`test/errors.codes.test.ts`), each with a driver in `test/errors.exhaustive.test.ts` (C8)
 
 ## Decisions
 
@@ -48,7 +48,7 @@ Done when:
 ### S1: Primitives: ML-KEM-1024, ChaCha20-Poly1305, copies [done]
 
 Goal: `primitives.ts` gains `kemKeygen(seed)`, `kemEncaps(ek, m)` (FIPS 203 §7.2 ek check → `E2EE_INVALID_KEY`), `kemDecaps(dk, ct)`, `chachaSeal/Open` (12-byte nonce), copies every input, counts `ops.kemKeygen/kemEncaps/kemDecaps`. ACVP keyGen + encapDecap (1024), Wycheproof `mlkem_1024_*`, C2SP CCTV `modulus` and `strcmp` (1024) vendored under `test/data/` with source and licence; noble-vs-`node:crypto` keygen differential.
-Touch: `package.json`, `package-lock.json`, `scripts/check-deps.mjs`, `test/defects.test.ts`, `SPEC-2.0.md`, `docs/research/post-quantum.md`, `docs/research/reimplementation-prompt.md`, `src/primitives.ts`, `test/v3/primitives.test.ts (new)`, `test/v3/mlkem-conformance.test.ts (new)`, `test/data/mlkem (new)`, `test/data/wycheproof`, `stryker.config.mjs`
+Touch: `package.json`, `package-lock.json`, `scripts/check-deps.mjs`, `test/defects.test.ts`, `SPEC-2.0.md`, `docs/research/post-quantum.md`, `docs/research/reimplementation-prompt.md`, `src/primitives.ts`, `test/v3/primitives.test.ts (new)`, `test/v3/primitives-copies.test.ts (new)`, `test/v3/mlkem-conformance.test.ts (new)`, `test/data/mlkem (new)`, `test/data/wycheproof`, `stryker.config.mjs`
 Checks: C1, C1b, C-VERIFY1
 
 - Risk: vendored conformance files are large (ACVP JSON is MBs). Detect: repo size diff. Fallback: keep only the ML-KEM-1024 cases, recorded in `test/data/mlkem/NOTICE.md`.
@@ -101,7 +101,7 @@ Checks: C7, C7b, C-VERIFY7
 ### S8: Cutover: delete 1.x, move v3 into place [todo]
 
 Goal: `git mv src/v3/* src/`, `test/v3/* test/`, `vectors/v3/* vectors/`; delete every 1.x module, test, vector and script; drop Ed25519/xchacha primitives and dead error codes; exports and `test/api.types.test.ts` list only v3; README quick start rewritten (runs in `test/readme.test.ts`); `check-deps`, stryker, `verify` script paths updated; bench baseline re-recorded.
-Touch: `src`, `test`, `vectors`, `scripts`, `package.json`, `stryker.config.mjs`, `eslint.config.js`, `README.md`, `test/data/bench-baseline.json`
+Touch: `src`, `test`, `test/errors.codes.test.ts (new)`, `vectors`, `scripts`, `package.json`, `stryker.config.mjs`, `eslint.config.js`, `README.md`, `test/data/bench-baseline.json`
 Checks: C9, C8, C-VERIFY8
 
 ### S9: Docs and version [todo]
@@ -119,3 +119,7 @@ Checks: C10, C-VERIFY9
 - 2026-12-03: Owner moved the suite to ML-KEM-1024 after Anthropic's 2026-11-30 lattice papers (judged impractical against ML-KEM by the authors, CIRG and Trail of Bits; taken as margin). S1 switched to `ml_kem1024`, 1024 conformance data re-vendored (768 removed), a 768/512 substitution test added, `node:crypto` 1024 seed import confirmed; SPEC-2.0 gains §3.1 and updated §15/§18/§19, research doc gains a dated amendment with re-measured timings. CCTV `unluckysample` dropped (FIPS 203 ipd keygen). The stale 768 mutation run was stopped.
 - 2026-12-03 23:14: jig verify S1: C1 pass; C1b pass; C-VERIFY1 pass
 - 2026-12-04: S1 mutation gate: `mutation-gate: overall 97.38% (2491/2558)`, src/primitives.ts 98.86% (87/88), every file ≥ 85%. S1 done: primitives gain ML-KEM-1024 (keygen from seed, encaps with supplied m, never-failing decaps, own FIPS 203 §7.2 ek check), ChaCha20-Poly1305 IETF, input copies and `ops.kem*`; conformance (ACVP, Wycheproof, CCTV, node:crypto differential) in `test/v3/mlkem-conformance.test.ts`. 1.x tests: none ported or deleted in this slice; `test/defects.test.ts` D14 dependency list updated for `@noble/post-quantum`. Pre-existing flake seen once: `test/security/bounds.test.ts` F2 wall-clock compare under parallel load (passes alone; skipped in CI; deleted in S8).
+- 2026-12-04: S1 review round 1 (fix first, 5 findings). scope-change (ML-KEM-1024): intentional, the owner asked for it in this session. Fixed: C10 greps the 1024 suite id; new `test/v3/primitives-copies.test.ts` spies on noble and fails if any `cp()` is removed (checked: 2 failed with cp as identity); `kemDecaps` maps a wrong-length ciphertext to E2EE_INVALID_INPUT and a bad dk to E2EE_INVALID_STATE instead of leaking noble errors; conformance tests assert exact outcomes instead of any throw.
+- 2026-12-04 00:37: jig verify: C1 pass; C1b pass; C2 FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C3 FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C4 FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C4b FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C5 FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C5e FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C6 FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C8v3 FAIL (exit 1 (expected 0): exclude: **/node_modules/**, **/.git/**); C7 FAIL (exit 1 (expected 0): npm error A complete log of this run can be found in: /Users/ashwinsathian/.npm/_logs/2026-12-03T18_42_08_500Z-debug-0.log); C8 pass; C9 FAIL (exit 1 (expected 0): README.md:352:- any change to a label, KDF input, primitive or limit that affects the wire is a new **suite id**; 1.0 implements `x25519-xchacha20poly1305-sha256-v1`, and 1.1 adds `x25519-xchacha20pol); C10 FAIL (exit 1 (expected 0): ); C7b FAIL (exit 1 (expected 0): ); C-VERIFY1 pass; C-VERIFY2 pass; C-VERIFY3 pass; C-VERIFY4 pass; C-VERIFY5 pass; C-VERIFY6 pass; C-VERIFY7 pass; C-VERIFY8 pass; C-VERIFY9 pass. checks changed since the last record: C1 (cmd), C10 (cmd)
+- 2026-12-04: The previous evidence line ran every slice's checks (`jig verify` without `--slice` once no slice was `doing`); C2-C10 fail there only because their slices are unbuilt. It also showed C8 passing vacuously (`-t` matched no test), so C8 now names a dedicated `test/errors.codes.test.ts` that S8 writes. Evidence from here uses `--slice`.
+- 2026-12-04 00:41: jig verify S1: C1 pass; C1b pass; C-VERIFY1 pass. checks changed since the last record: C8 (cmd)

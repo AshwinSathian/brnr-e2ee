@@ -5,13 +5,16 @@
       "id": "C1",
       "slice": "S1",
       "kind": "acceptance",
-      "cmd": "npx vitest run test/v3/primitives.test.ts",
+      "cmd": "npx vitest run test/v3/primitives.test.ts test/v3/primitives-copies.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/v3/primitives.test.ts"]
+      "protects": [
+        "test/v3/primitives.test.ts",
+        "test/v3/primitives-copies.test.ts"
+      ]
     },
     {
       "id": "C1b",
@@ -147,13 +150,16 @@
       "id": "C8",
       "slice": "S8",
       "kind": "security",
-      "cmd": "npx vitest run test/errors.exhaustive.test.ts -t 'spec 14 code set'",
+      "cmd": "npx vitest run test/errors.codes.test.ts test/errors.exhaustive.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/errors.exhaustive.test.ts"]
+      "protects": [
+        "test/errors.exhaustive.test.ts",
+        "test/errors.codes.test.ts"
+      ]
     },
     {
       "id": "C9",
@@ -171,7 +177,7 @@
       "id": "C10",
       "slice": "S9",
       "kind": "acceptance",
-      "cmd": "test ! -e SPEC-2.0.md && node -e \"process.exit(require('./package.json').version==='2.0.0'?0:1)\" && grep -q x25519-mlkem768-chacha20poly1305-sha256-v3 SPEC.md && ! grep -rn 'xchacha20poly1305-sha256-v[12]' SPEC.md THREATMODEL.md README.md SECURITY.md src",
+      "cmd": "test ! -e SPEC-2.0.md && node -e \"process.exit(require('./package.json').version==='2.0.0'?0:1)\" && grep -q x25519-mlkem1024-chacha20poly1305-sha256-v3 SPEC.md && ! grep -rn 'xchacha20poly1305-sha256-v[12]' SPEC.md THREATMODEL.md README.md SECURITY.md src",
       "expect": {
         "exit": 0
       },

@@ -21,12 +21,13 @@ interface Wy<T> {
   testGroups: { tests: T[] }[];
 }
 
-const throws = (f: () => unknown): boolean => {
+/** The E2eeError code `f` throws, "ok" if it returns, or the message of any other error. */
+const outcome = (f: () => unknown): string => {
   try {
     f();
-    return false;
-  } catch {
-    return true;
+    return "ok";
+  } catch (e) {
+    return e instanceof E2eeError ? e.code : String((e as Error).message);
   }
 };
 
@@ -79,9 +80,10 @@ describe("NIST ACVP (ML-KEM-1024)", () => {
           // A dk never comes from outside the library (it is derived from kemSeed), but a dk that fails
           // the FIPS 203 §7.3 check must not decapsulate.
           const ct = new Uint8Array(1568);
-          expect(!throws(() => p.kemDecaps(hex(t.dk), ct)), id).toBe(
-            t.testPassed,
-          );
+          expect(
+            outcome(() => p.kemDecaps(hex(t.dk), ct)),
+            id,
+          ).toBe(t.testPassed ? "ok" : "E2EE_INVALID_STATE");
         } else throw new Error(`unexpected function ${g.function}`);
       }
     }
@@ -115,13 +117,18 @@ describe("Wycheproof (Apache-2.0 test data)", () => {
           const { ek, dk } = p.kemKeygen(hex(t.seed));
           expect(toHex(ek), id).toBe(t.ek);
           expect(toHex(p.kemDecaps(dk, hex(t.c))), id).toBe(t.K);
-        } else
-          // Invalid cases have a seed or a ciphertext of the wrong length; the library's schemas reject
-          // both before any ML-KEM call, and the primitive must not return a key for them either.
+        } else if (t.seed.length !== 128)
+          // A seed of the wrong length: the library's schemas reject it before any ML-KEM call, so the
+          // primitive only has to refuse it (noble's own length check).
           expect(
-            throws(() => p.kemDecaps(p.kemKeygen(hex(t.seed)).dk, hex(t.c))),
+            outcome(() => p.kemKeygen(hex(t.seed))),
             id,
-          ).toBe(true);
+          ).toMatch(/"seed" expected Uint8Array of length 64/);
+        else
+          expect(
+            outcome(() => p.kemDecaps(p.kemKeygen(hex(t.seed)).dk, hex(t.c))),
+            id,
+          ).toBe("E2EE_INVALID_INPUT");
       }
     expect(n).toBe(w.numberOfTests);
   });
@@ -187,9 +194,11 @@ describe("Wycheproof (Apache-2.0 test data)", () => {
           expect(toHex(p.kemDecaps(hex(t.dk), hex(t.c))), id).toBe(t.K);
         else
           expect(
-            throws(() => p.kemDecaps(hex(t.dk), hex(t.c))),
+            outcome(() => p.kemDecaps(hex(t.dk), hex(t.c))),
             id,
-          ).toBe(true);
+          ).toBe(
+            t.c.length === 3136 ? "E2EE_INVALID_STATE" : "E2EE_INVALID_INPUT",
+          );
       }
     expect(n).toBe(w.numberOfTests);
   });
@@ -244,9 +253,9 @@ describe("C2SP CCTV (CC0 test data)", () => {
 });
 
 // Node 22 (in the CI matrix) ships OpenSSL 3.0 without ML-KEM; `verify` runs this on .nvmrc's Node 24.
-const nodeHasMlKem = !throws(() =>
-  nodeCrypto.generateKeyPairSync("ml-kem-1024" as never),
-);
+const nodeHasMlKem =
+  outcome(() => nodeCrypto.generateKeyPairSync("ml-kem-1024" as never)) ===
+  "ok";
 
 describe.skipIf(!nodeHasMlKem)("differential: noble vs node:crypto", () => {
   // PKCS#8 with the seed-only private key choice (draft-ietf-lamps-kyber-certificates): [0] IMPLICIT OCTET STRING (64).
