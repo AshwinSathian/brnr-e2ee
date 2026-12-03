@@ -129,12 +129,14 @@ export function initiateSession(ctx: Ctx, params: unknown): SessionState {
   ] as const);
   checkConversationId(p.conversationId);
   const self = parseIdentity(p.self);
-  // 1.
-  const bundle = parseBundle(p.peerBundle);
+  // Plain parameters in signature order (SPEC 1.x §4.8); the wire bundle is parsed in step 1.
+  const c = b64uDecode(p.commitment, LEN.commitment);
+  if (c === null) return fail("E2EE_INVALID_INPUT", "invalid commitment");
   const psk = b64uDecode(p.psk, LEN.psk);
   if (psk === null) return fail("E2EE_INVALID_INPUT", "invalid psk");
-  const c = b64uDecode(p.commitment, LEN.commitment);
-  if (c === null || !ctEqual(inviteCommitment(p.conversationId, bundle), c))
+  // 1.
+  const bundle = parseBundle(p.peerBundle);
+  if (!ctEqual(inviteCommitment(p.conversationId, bundle), c))
     fail("E2EE_IDENTITY_MISMATCH", "bundle does not match the commitment");
   // 2.
   if (bundle.boxPk === self.boxPk) fail("E2EE_INVALID_INPUT", "reflection");

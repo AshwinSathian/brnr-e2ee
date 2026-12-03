@@ -261,8 +261,6 @@ describe("initiateSession (§6.3)", () => {
       { peerBundle: { ...bundle, kemEk: other.kemEk } },
       { conversationId: "conv-2" },
       { commitment: b64uEncode(new Uint8Array(32)) },
-      { commitment: "not base64!" },
-      { commitment: 42 },
     ];
     for (const c of cases) {
       const t = tape.length;
@@ -297,10 +295,22 @@ describe("initiateSession (§6.3)", () => {
     );
     expectCode(
       () => initiate({ peerBundle: { ...bundle, v: 2 }, psk: "x" }),
-      "E2EE_UNSUPPORTED_VERSION",
+      "E2EE_INVALID_INPUT",
     );
-    for (const bad of ["x", b64uEncode(new Uint8Array(31)), 7, null])
+    // SPEC 1.x §4.8: plain parameters (commitment, psk) are checked in signature order before step 1
+    // parses the wire bundle. A well-formed commitment that doesn't match is IDENTITY_MISMATCH (above).
+    for (const bad of ["x", b64uEncode(new Uint8Array(31)), 7, null]) {
       expectCode(() => initiate({ psk: bad }), "E2EE_INVALID_INPUT");
+      expectCode(() => initiate({ commitment: bad }), "E2EE_INVALID_INPUT");
+    }
+    expectCode(
+      () => initiate({ commitment: "x", psk: "x", peerBundle: { v: 2 } }),
+      "E2EE_INVALID_INPUT",
+    );
+    expectCode(
+      () => initiate({ self: { ...alice, boxSk: "x" }, commitment: "x" }),
+      "E2EE_INVALID_STATE",
+    );
     expectCode(() => e.initiateSession(null as never), "E2EE_INVALID_INPUT");
   });
 
@@ -530,6 +540,23 @@ describe("acceptSession (§6.4)", () => {
         "E2EE_DECRYPT_FAILED",
       );
       expect(kemOps()).toBe(k);
+    });
+
+    it("6. a wrong kemCt under a valid tag: implicit rejection, a candidate with a key nobody shares", () => {
+      // An invite holder can forge this. ML-KEM must not report it (SPEC-2.0 §3); the first decrypt fails.
+      const ct = raw(hs.kemCt);
+      ct[100]! ^= 1;
+      const body = { ...hs, kemCt: b64uEncode(ct) };
+      const h2 = { ...body, pskTag: b64uEncode(specTag(psk, conv, body)) };
+      const [g, d] = [ops.kemKeygen, ops.kemDecaps];
+      const c2 = view(accept(message(h2)));
+      expect([ops.kemKeygen - g, ops.kemDecaps - d]).toEqual([1, 1]);
+      expect(c2.rk).toBe(b64uEncode(specSk(h2)));
+      const [, cks] = kdfRk(
+        raw(c2.rk),
+        x25519Dh(raw(prekey.sk), raw(view(init).dhs.pk)),
+      );
+      expect(b64uEncode(cks!)).not.toBe(view(init).cks);
     });
 
     it("5. any bit flip in kemCt or pskTag fails at the tag, before ML-KEM", () => {

@@ -347,7 +347,8 @@ describe("E2eeError", () => {
   });
 });
 
-// v3 codes that no 1.x path can raise. Exempt here until S8 deletes 1.x (docs/plans/pq-v3, Decisions);
+// v3 codes that no 1.x path can raise. Exempt here until S8 deletes 1.x (docs/plans/pq-v3, Decisions:
+// "E2EE_SESSION_EXISTS and E2EE_PREKEY_UNKNOWN join the shared errors.ts");
 // test/v3 drives them.
 const V3_ONLY: readonly E2eeErrorCode[] = ["E2EE_PREKEY_UNKNOWN"];
 

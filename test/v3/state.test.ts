@@ -114,6 +114,9 @@ describe("parseState / serializeState (§9.2)", () => {
       },
     ],
     ["unknown field", { ...init, extra: 1 }],
+    ["ns over MAX_INT", { ...init, ns: 2 ** 31 }],
+    ["nr negative", { ...init, nr: -1 }],
+    ["pn not an integer", { ...init, pn: 1.5 }],
     ["prevRemoteDh over 64", { ...init, prevRemoteDh: Array(65).fill(lo) }],
   ];
   for (const [name, s] of bad)

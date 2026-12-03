@@ -181,7 +181,7 @@ Each DH output is checked as in SPEC 1.x §4.2. What each input binds:
 
 ### 6.3 `initiateSession({ conversationId, self, peerBundle, commitment, psk })`
 
-1. Parse `peerBundle`. Then check `verifyBundle({ conversationId, bundle: peerBundle, commitment })`, else `E2EE_IDENTITY_MISMATCH`. Nothing else in the handshake happens before this check.
+1. Parse `peerBundle`. Then check `verifyBundle({ conversationId, bundle: peerBundle, commitment })`, else `E2EE_IDENTITY_MISMATCH`. Nothing else in the handshake happens before this check. As for any function (SPEC 1.x §4.8), the plain parameters are validated first in signature order: a `commitment` or `psk` that is not base64url of 32 bytes → `E2EE_INVALID_INPUT`, so `E2EE_IDENTITY_MISMATCH` means a well-formed commitment that does not match.
 2. `peerBundle.boxPk ≠ self.boxPk`, else `E2EE_INVALID_INPUT` (reflection).
 3. Draw `ek` 32, then `encaps` 32 (`m`), then `dhs` 32. Equal `ek` and `dhs` → `E2EE_RNG_UNAVAILABLE`.
 4. Compute `(kemCt, SS)` and `SK` (§6.2).
