@@ -22,13 +22,13 @@ type GetRandomValues = (a: Uint8Array) => Uint8Array;
 export const TEST_RNG = Symbol.for("brnr-e2ee/test-rng");
 
 function isTestRng(rng: unknown): boolean {
+  let brand: unknown;
   try {
-    return (
-      (rng as Record<symbol, unknown> | null | undefined)?.[TEST_RNG] === true
-    );
+    brand = (rng as Record<symbol, unknown>)[TEST_RNG]; // throws for no rng or a trapped Proxy: no brand
   } catch {
-    return false; // a trapped Proxy is no test RNG; its draws are checked as usual
+    // brand stays undefined; the draws are checked as usual
   }
+  return brand === true;
 }
 
 /** SPEC §15: two seeds drawn back to back must differ. */

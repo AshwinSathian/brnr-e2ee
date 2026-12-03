@@ -286,7 +286,13 @@ describe.skipIf(!hasNodeMlKem)(
             try {
               total += run(
                 libIsCreator,
-                [{ k: "send", from: 0, pt: Uint8Array.of(1) }, ...ops],
+                // The founding message always arrives first, so every run delivers at least once and the
+                // creator has a session to answer from; later sends, drops and reorders are random.
+                [
+                  { k: "send", from: 0, pt: Uint8Array.of(1) },
+                  { k: "deliver", to: 1, pick: 0 },
+                  ...ops,
+                ],
                 `${libIsCreator}-${n++}`,
               );
             } catch (e) {
@@ -299,7 +305,7 @@ describe.skipIf(!hasNodeMlKem)(
           }),
           { numRuns: Math.max(5, Math.floor(RUNS / 40)) },
         );
-        expect(total).toBeGreaterThan(0);
+        expect(total).toBeGreaterThanOrEqual(n);
       });
     }
   },
