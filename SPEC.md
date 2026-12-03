@@ -19,7 +19,7 @@ Added:
 - ChaCha20-Poly1305 (IETF), with a 12-byte random nonce (§7.4).
 - Safety numbers v2, computed from the session state (§11).
 
-Removed, with the reasons in the plan:
+Removed (the reasons are in the repository's [docs/plans/pq-v3/PLAN.md](https://github.com/AshwinSathian/brnr-e2ee/blob/main/docs/plans/pq-v3/PLAN.md)):
 
 - Suites v1 and v2.
 - Ed25519, and with it account keys, signed device keys, `deviceBoxPkSig` and `spkSig`, the bundle signature check, and every pin of a signing key. Authentication now rests on the invite: the commitment `c` covers the responder, and `psk` covers the initiator.

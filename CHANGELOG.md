@@ -16,6 +16,12 @@ A new protocol, built for post-quantum confidentiality. 2.0 reads no 1.x key, st
 - The API is smaller: `generateIdentity`, `generatePrekey({ conversationId, prekeyId })`, `buildBundle`, `parseBundle`, `createInvite`, `verifyBundle`, `initiateSession`, `acceptSession({ ..., lookupPrekey })`, `encrypt`, `decrypt`, `inspectSession`, `parseMessage`, `safetyNumber`, `verifySafetyNumberPayload`, `buildReportDisclosure`, `verifyReportDisclosureItem`, `parseState`, `serializeState` and `canonicalJson`. The `KeyStore` is keyed by conversation and holds prekeys instead of SPKs and OTPs; `withSession` takes `(e2ee, store, conversationId, fn)`.
 - 16 error codes. `E2EE_BUNDLE_SIGNATURE_INVALID`, `E2EE_DEVICE_LIST_INVALID`, `E2EE_SPK_UNKNOWN`, `E2EE_OTP_UNKNOWN` and `E2EE_SESSION_CONFLICT` are gone (SPEC §14).
 
+### Upgrading from 1.x
+
+- `parseState` and `parseMessage` reject 1.x states and messages with `E2EE_UNSUPPORTED_VERSION`. Delete stored 1.x sessions, SPKs, OTPs and accepted-handshake records; nothing in them is usable.
+- Implement the new `KeyStore` methods: `getSession`, `putSession`, `deleteSession`, `getPrekey`, `deletePrekey` and `withLock`. `getSpk`, `getOtp`, `deleteOtp` and `hasAcceptedHandshake` are gone.
+- A 1.x peer and a 2.0 peer can't talk. Ship 2.0 to every client of an app at once, then start new conversations with `createInvite`.
+
 ### Added
 
 - A hybrid handshake: three X25519 exchanges and an ML-KEM-1024 encapsulation, plus the invite's `psk`, which is checked through `pskTag` before any ML-KEM operation (SPEC §6). Why 1024 and not 768: SPEC §3.1.
