@@ -4,9 +4,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-04
 
-A new protocol, built for post-quantum confidentiality. 2.0 reads no 1.x key, state, bundle or message: apps start new conversations. **No independent security audit**, and `@noble/post-quantum` hasn't had one either. Not yet published to npm.
+A new protocol, built for post-quantum confidentiality. 2.0 reads no 1.x key, state, bundle or message: apps start new conversations. **No independent security audit**, and `@noble/post-quantum` hasn't had one either.
 
 ### Breaking
 
