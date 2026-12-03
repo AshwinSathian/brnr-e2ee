@@ -118,12 +118,11 @@ describe("Wycheproof (Apache-2.0 test data)", () => {
           expect(toHex(ek), id).toBe(t.ek);
           expect(toHex(p.kemDecaps(dk, hex(t.c))), id).toBe(t.K);
         } else if (t.seed.length !== 128)
-          // A seed of the wrong length: the library's schemas reject it before any ML-KEM call, so the
-          // primitive only has to refuse it (noble's own length check).
+          // A seed of the wrong length: the library's schemas reject it before any ML-KEM call.
           expect(
             outcome(() => p.kemKeygen(hex(t.seed))),
             id,
-          ).toMatch(/"seed" expected Uint8Array of length 64/);
+          ).toBe("E2EE_INVALID_INPUT");
         else
           expect(
             outcome(() => p.kemDecaps(p.kemKeygen(hex(t.seed)).dk, hex(t.c))),

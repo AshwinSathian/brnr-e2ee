@@ -165,6 +165,22 @@ describe("ML-KEM-1024 wrapper", () => {
     );
   });
 
+  it("wrong-length seed, m or ciphertext → E2EE_INVALID_INPUT, uncounted", () => {
+    const { ek, dk } = p.kemKeygen(seedOf(11));
+    const s = { ...p.ops };
+    expectCode(() => p.kemKeygen(new Uint8Array(63)), "E2EE_INVALID_INPUT");
+    expectCode(() => p.kemEncaps(ek, new Uint8Array(31)), "E2EE_INVALID_INPUT");
+    expectCode(
+      () => p.kemDecaps(dk, new Uint8Array(1567)),
+      "E2EE_INVALID_INPUT",
+    );
+    expect([p.ops.kemKeygen, p.ops.kemEncaps, p.ops.kemDecaps]).toEqual([
+      s.kemKeygen,
+      s.kemEncaps,
+      s.kemDecaps,
+    ]);
+  });
+
   it("counts kemKeygen, kemEncaps and kemDecaps", () => {
     const s = { ...p.ops };
     const { ek, dk } = p.kemKeygen(seedOf(5));

@@ -148,6 +148,7 @@ export function chachaOpen(
 
 const KEM_EK_BYTES = 1568;
 const KEM_CT_BYTES = 1568;
+const KEM_SEED_BYTES = 64;
 const KEM_Q = 3329;
 
 /**
@@ -171,6 +172,8 @@ export function kemKeygen(seed: Uint8Array): {
   ek: Uint8Array;
   dk: Uint8Array;
 } {
+  if (seed.length !== KEM_SEED_BYTES)
+    return fail("E2EE_INVALID_INPUT", "ML-KEM seed length");
   ops.kemKeygen++;
   const { publicKey, secretKey } = ml_kem1024.keygen(cp(seed));
   return { ek: publicKey, dk: secretKey };
@@ -183,6 +186,7 @@ export function kemEncaps(
 ): { ct: Uint8Array; ss: Uint8Array } {
   if (!kemEkValid(ek))
     return fail("E2EE_INVALID_KEY", "ML-KEM encapsulation key fails the check");
+  if (m.length !== 32) return fail("E2EE_INVALID_INPUT", "ML-KEM m length");
   ops.kemEncaps++;
   const { cipherText, sharedSecret } = ml_kem1024.encapsulate(cp(ek), cp(m));
   return { ct: cipherText, ss: sharedSecret };
