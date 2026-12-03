@@ -139,7 +139,7 @@ c = SHA-256("e2ee/s3/invite" ‖ lp(UTF-8(conversationId)) ‖ lp(UTF-8(bundle.d
             ‖ u32be(bundle.prekeyId) ‖ bundle.prekeyPk ‖ SHA-256(bundle.kemEk) ‖ lp(UTF-8(bundle.suite)))
 ```
 
-- `createInvite({ conversationId, bundle, prekey })` returns `{ commitment: b64u(c), psk: prekey.psk }`. It checks that `bundle` was built from `prekey` (equal `prekeyId` and `prekeyPk`), else `E2EE_INVALID_INPUT`.
+- `createInvite({ conversationId, bundle, prekey })` returns `{ commitment: b64u(c), psk: prekey.psk }`. It checks that `bundle` was built from `prekey` (equal `prekeyId` and `prekeyPk`, then equal `kemEk` with `KeyGen(prekey.kemSeed)`, one ML-KEM keygen), else `E2EE_INVALID_INPUT`. The parameters are validated in order: `conversationId`, then `bundle` (wire), then `prekey` (state). The `kemEk` check stops a consumer from committing to a bundle whose ML-KEM key was swapped, for example in a copy fetched back from the server: the initiator would encapsulate to a key the responder can't decapsulate, and the conversation would fail at its first message.
 - `verifyBundle({ conversationId, bundle, commitment })` returns true iff `bundle` parses and its `c` equals `commitment`, compared in constant time. It never throws.
 - **The invite is a bearer secret.** Anyone who holds `commitment` and `psk` can found the session. Consumers deliver both outside the server: in BRNR, in the URL fragment of the invite link. They never send `psk` to the server, and never log it.
 - A conversation joined without the invite, for example by a typed code, has no `c` or `psk`, so **it cannot be founded**. That is deliberate: such a join would have no authentication.

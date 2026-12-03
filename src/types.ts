@@ -6,7 +6,15 @@ export type B64u = string;
 // ── RNG ────────────────────────────────────────────
 
 export type RngPurpose =
-  "health" | "seed" | "ek" | "dhs" | "nonce" | "link-request";
+  | "health"
+  | "seed"
+  | "ek"
+  | "dhs"
+  | "nonce"
+  | "link-request"
+  | "kem-seed"
+  | "psk"
+  | "encaps";
 
 export interface Rng {
   (n: number, purpose?: RngPurpose): Uint8Array;

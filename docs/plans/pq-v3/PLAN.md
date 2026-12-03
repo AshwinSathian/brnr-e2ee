@@ -1,7 +1,7 @@
 # brnr-e2ee 2.0: hybrid post-quantum protocol v3
 
 Status: building · Tier: full · Baseline: b9f2d30 · Updated: 2026-12-03
-Now: S2 next.
+Now: S2 doing.
 
 ## Outcome
 
@@ -54,10 +54,10 @@ Checks: C1, C1b, C-VERIFY1
 - Risk: vendored conformance files are large (ACVP JSON is MBs). Detect: repo size diff. Fallback: keep only the ML-KEM-1024 cases, recorded in `test/data/mlkem/NOTICE.md`.
 - Risk: noble's ek check is not exposed. Detect: unreduced-coefficient test passes without `E2EE_INVALID_KEY`. Fallback: implement the §7.2 modulus check (decode 12-bit, all < 3329) in `primitives.ts`.
 
-### S2: Identity, prekey, bundle, invite [todo]
+### S2: Identity, prekey, bundle, invite [doing]
 
 Goal: v3 constants, schemas and codec for `DeviceIdentity`, `Prekey`, `Bundle`; `generateIdentity`, `generatePrekey` (draws `seed`,`kem-seed`,`psk`; equality checks → `E2EE_RNG_UNAVAILABLE`), `buildBundle`, `parseBundle`, `createInvite`, `verifyBundle` (constant-time, never throws). Ports 1.x keys/codec/parsers tests that still apply; logs which are deleted.
-Touch: `src/v3/constants.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/keys.ts (new)`, `src/v3/invite.ts (new)`, `src/v3/e2ee.ts (new)`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/keys.test.ts (new)`, `test/v3/invite.test.ts (new)`, `test/v3/parsers.test.ts (new)`, `test/v3/helpers.ts (new)`
+Touch: `src/parse.ts (new)`, `src/schemas.ts`, `src/context.ts`, `src/x3dh.ts`, `src/types.ts`, `src/drbg.ts`, `src/v3/constants.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/keys.ts (new)`, `src/v3/invite.ts (new)`, `src/v3/e2ee.ts (new)`, `SPEC-2.0.md`, `test/v3/keys.test.ts (new)`, `test/v3/invite.test.ts (new)`, `test/v3/parsers.test.ts (new)`, `test/v3/helpers.ts (new)`
 Checks: C2, C-VERIFY2
 
 - Risk: stored prekey JSON exceeds the 400-byte target. Detect: C2 asserts `JSON.stringify(prekey).length < 400`. Fallback: report as a spec issue.
@@ -124,3 +124,5 @@ Checks: C10, C-VERIFY9
 - 2026-12-04: The previous evidence line ran every slice's checks (`jig verify` without `--slice` once no slice was `doing`); C2-C10 fail there only because their slices are unbuilt. It also showed C8 passing vacuously (`-t` matched no test), so C8 now names a dedicated `test/errors.codes.test.ts` that S8 writes. Evidence from here uses `--slice`.
 - 2026-12-04 00:41: jig verify S1: C1 pass; C1b pass; C-VERIFY1 pass. checks changed since the last record: C8 (cmd)
 - 2026-12-04 00:45: jig verify S1: C1 pass; C1b pass
+- 2026-12-04: S2 started. Touch changed: the generic strict-parse rules move from the 1.x `src/schemas.ts` to a shared `src/parse.ts` (rule 3 takes the known suite list as a parameter), so v3 parses with its own suite; `drbgRng` takes the personalisation (v3 uses "e2ee/v3/test"); `RngPurpose` gains `kem-seed`, `psk`, `encaps`. `E2EE_SESSION_EXISTS` moves to S4, where it is first raised (nothing in S2 can raise it). `createInvite` also checks `kemEk` against the prekey (SPEC-2.0 §5.3 updated).
+- 2026-12-04 00:49: jig verify S2: C2 pass; C-VERIFY2 pass

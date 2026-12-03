@@ -11,7 +11,7 @@ import {
 } from "./schemas.js";
 import { fail } from "./errors.js";
 import type { HandshakeV2, MessageV2 } from "./types.js";
-import { LIMITS, type SuiteId } from "./constants.js";
+import { LIMITS, SUITES, type SuiteId } from "./constants.js";
 
 const LABEL_HS = utf8("e2ee/v2/hs-digest");
 const LABEL_SID = utf8("e2ee/v2/sid");
@@ -114,10 +114,13 @@ export function parseMessage(input: unknown): MessageV2 {
         [o["ad"], 2],
         [o["handshake"], 2],
       ],
-      suites: (o) => [
-        o["suite"],
-        (o["ad"] as Record<string, unknown> | undefined)?.["suite"],
-      ],
+      suites: {
+        of: (o) => [
+          o["suite"],
+          (o["ad"] as Record<string, unknown> | undefined)?.["suite"],
+        ],
+        known: SUITES,
+      },
     },
   ) as MessageV2;
   // Unreachable in suites v1 and v2, whose largest valid messages are 11,712 and 12,142 bytes

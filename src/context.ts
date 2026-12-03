@@ -2,7 +2,7 @@
 import { iso, parseTimestamp } from "./codec.js";
 import { fail } from "./errors.js";
 import { ctEqual } from "./primitives.js";
-import { readParams } from "./schemas.js";
+import { readParams } from "./parse.js";
 import type { E2eeOptions, Rng, RngPurpose } from "./types.js";
 
 export interface Ctx {

@@ -41,9 +41,15 @@ export interface TapeEntry {
   bytes: Uint8Array;
 }
 
-/** SPEC §15 test RNG (branded: createE2ee needs dangerouslyAllowTestRng): entropy = seed, empty nonce, personalisation "e2ee/v2/test", one Generate per draw. */
-export function drbgRng(seed: Uint8Array): { rng: Rng; tape: TapeEntry[] } {
-  const d = new HmacDrbg(seed, new Uint8Array(0), utf8("e2ee/v2/test"));
+/**
+ * SPEC §15 test RNG (branded: createE2ee needs dangerouslyAllowTestRng): entropy = seed, empty nonce,
+ * personalisation "e2ee/v2/test" (SPEC-2.0 §13: "e2ee/v3/test"), one Generate per draw.
+ */
+export function drbgRng(
+  seed: Uint8Array,
+  personalization = "e2ee/v2/test",
+): { rng: Rng; tape: TapeEntry[] } {
+  const d = new HmacDrbg(seed, new Uint8Array(0), utf8(personalization));
   const tape: TapeEntry[] = [];
   const draw: Rng = (n, purpose) => {
     const bytes = d.generate(n);
