@@ -15,8 +15,8 @@ Implement brnr-e2ee 2.0.0 in this repository, as specified in `SPEC-2.0.md`. Thi
 
 **Decisions already made. Don't revisit them; raise a concern only if the spec is wrong:**
 
-- one suite, `x25519-mlkem768-chacha20poly1305-sha256-v3`;
-- ML-KEM-768 through `@noble/post-quantum`, pinned to exactly `0.7.1`, imported only in `src/primitives.ts`;
+- one suite, `x25519-mlkem1024-chacha20poly1305-sha256-v3` (ML-KEM-768 until 2026-12-03, SPEC-2.0 §3.1);
+- ML-KEM-1024 through `@noble/post-quantum`, pinned to exactly `0.7.1`, imported only in `src/primitives.ts`;
 - ML-KEM private keys stored as the 64-byte seed;
 - no Ed25519, no device lists, no link ceremony, no account keys, no one-time prekeys, no recovery tracker, and only one session per conversation;
 - invites carry a commitment `c` and a `psk`, and only the initiator (the joiner) founds a session;
@@ -35,10 +35,10 @@ Implement brnr-e2ee 2.0.0 in this repository, as specified in `SPEC-2.0.md`. Thi
 **Suggested slices** (adjust in the plan if you find a better cut):
 
 1. **Primitives.**
-   - An ML-KEM-768 wrapper: keygen from seed, encapsulation with supplied `m`, decapsulation, and the encapsulation-key check mapped to `E2EE_INVALID_KEY`.
+   - An ML-KEM-1024 wrapper: keygen from seed, encapsulation with supplied `m`, decapsulation, and the encapsulation-key check mapped to `E2EE_INVALID_KEY`.
    - ChaCha20-Poly1305 IETF.
    - Copies of all inputs.
-   - Conformance in CI: ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203`, the Wycheproof `mlkem_768_*` files and the C2SP CCTV ML-KEM files, vendored with their source and licence noted.
+   - Conformance in CI: ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203`, the Wycheproof `mlkem_1024_*` files and the C2SP CCTV ML-KEM-1024 files, vendored with their source and licence noted.
    - Add `kemKeygen`, `kemEncaps` and `kemDecaps` to `ops`.
 2. **Encodings and schemas.** v3 structs, lengths, the strict parse order and the error codes.
 3. **Identity, prekey, bundle and invite.** `createInvite` and `verifyBundle`, with a constant-time commitment compare.

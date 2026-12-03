@@ -4,7 +4,7 @@ Status: draft for brnr-e2ee 2.0.0, 2026-12-03. Not implemented. It replaces SPEC
 
 **This protocol has had no independent security audit and no formal verification.** The owner decided on 2026-12-03 to ship 2.0 without the device measurement and the external audit (see §18).
 
-Suite: `x25519-mlkem768-chacha20poly1305-sha256-v3`. Every struct is `v: 3`. Nothing from 1.x interoperates with 2.0: no 1.x message, bundle, key or state is accepted, and none is migrated.
+Suite: `x25519-mlkem1024-chacha20poly1305-sha256-v3`. Every struct is `v: 3`. Nothing from 1.x interoperates with 2.0: no 1.x message, bundle, key or state is accepted, and none is migrated.
 
 ---
 
@@ -12,7 +12,7 @@ Suite: `x25519-mlkem768-chacha20poly1305-sha256-v3`. Every struct is `v: 3`. Not
 
 Added:
 
-- ML-KEM-768 in the handshake (hybrid PQXDH, §6).
+- ML-KEM-1024 in the handshake (hybrid PQXDH, §6). Why 1024 and not 768: §3.1.
 - **Invites** (§5): the responder's bundle is bound to the invite by a commitment `c`, and a pre-shared secret `psk` from the invite enters the handshake.
 - ChaCha20-Poly1305 (IETF), with a 12-byte random nonce (§7.4).
 - Safety numbers v2, computed from the session state (§11).
@@ -30,7 +30,7 @@ Unchanged except for labels: the Double Ratchet KDF chain (§7), padding, the st
 
 ## 1. Conventions
 
-As SPEC 1.x §1. In addition: `kemEk` is an ML-KEM-768 encapsulation key (1,184 bytes), `kemCt` an ML-KEM-768 ciphertext (1,088 bytes), and `kemSeed` the 64-byte FIPS 203 key-generation seed `d ‖ z`.
+As SPEC 1.x §1. In addition: `kemEk` is an ML-KEM-1024 encapsulation key (1,568 bytes), `kemCt` an ML-KEM-1024 ciphertext (1,568 bytes), and `kemSeed` the 64-byte FIPS 203 key-generation seed `d ‖ z`.
 
 ## 2. Roles and scope
 
@@ -44,13 +44,13 @@ The library holds no storage and makes no network calls. Header encryption, seal
 
 ## 3. Primitives and encodings
 
-| Role      | Primitive                                                | Implementation                                                             |
-| --------- | -------------------------------------------------------- | -------------------------------------------------------------------------- |
-| DH        | X25519 (RFC 7748)                                        | `@noble/curves/ed25519.js` `x25519`                                        |
-| KEM       | ML-KEM-768 (FIPS 203)                                    | `@noble/post-quantum/ml-kem.js` `ml_kem768`, version 0.7.1, pinned exactly |
-| AEAD      | ChaCha20-Poly1305 (RFC 8439), 12-byte nonce, 16-byte tag | `@noble/ciphers/chacha.js` `chacha20poly1305`                              |
-| Hash      | SHA-256; SHA-512 for safety numbers only                 | `@noble/hashes/sha2.js`                                                    |
-| MAC / KDF | HMAC-SHA256, HKDF-SHA256                                 | `@noble/hashes/hmac.js`, `@noble/hashes/hkdf.js`                           |
+| Role      | Primitive                                                | Implementation                                                              |
+| --------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| DH        | X25519 (RFC 7748)                                        | `@noble/curves/ed25519.js` `x25519`                                         |
+| KEM       | ML-KEM-1024 (FIPS 203)                                   | `@noble/post-quantum/ml-kem.js` `ml_kem1024`, version 0.7.1, pinned exactly |
+| AEAD      | ChaCha20-Poly1305 (RFC 8439), 12-byte nonce, 16-byte tag | `@noble/ciphers/chacha.js` `chacha20poly1305`                               |
+| Hash      | SHA-256; SHA-512 for safety numbers only                 | `@noble/hashes/sha2.js`                                                     |
+| MAC / KDF | HMAC-SHA256, HKDF-SHA256                                 | `@noble/hashes/hmac.js`, `@noble/hashes/hkdf.js`                            |
 
 `src/primitives.ts` stays the only module that imports `@noble/*`.
 
@@ -58,10 +58,21 @@ The library holds no storage and makes no network calls. Header encryption, seal
 - **`Encaps(kemEk, m)`** is FIPS 203 `ML-KEM.Encaps_internal(kemEk, m)`, with `m` a 32-byte RNG draw. Before it runs, `kemEk` MUST pass the FIPS 203 §7.2 encapsulation-key check (length and modulus), else `E2EE_INVALID_KEY`.
 - **`Decaps(dk, kemCt)`** is FIPS 203 `ML-KEM.Decaps_internal`. It never fails. A wrong ciphertext yields the implicit-rejection key, so the handshake derives a different `SK` and the first message fails with `E2EE_DECRYPT_FAILED`. Implementations MUST NOT detect or report a "KEM failure" any other way.
 - **Copies.** Every byte array handed to a primitive is a fresh copy, so a caller cannot mutate it while the primitive runs (noble-post-quantum issue #58).
+- **One parameter set.** `kemEk` and `kemCt` of any other length are rejected by the §4.1 length rule before any ML-KEM work, so an ML-KEM-768 or -512 key or ciphertext can never be substituted. There is no negotiation.
+
+### 3.1 Why ML-KEM-1024
+
+The suite first named ML-KEM-768 (NIST category 3). The owner moved it to ML-KEM-1024 (category 5) on 2026-12-03, before any release, for margin:
+
+- On 2026-11-30 Anthropic published four papers on quantum attacks against structured (module) lattices, the problem family under ML-KEM and ML-DSA. The papers, the Cryptography Incident Review Group and Trail of Bits all say the attacks are not practical at ML-KEM parameter sizes, and no faster classical attack was reported. The results lower long-term confidence in structured lattices; they do not break ML-KEM-768.
+- 2.0 has no PQ ratchet and no algorithm agility inside a suite (§17), so a later move costs a new major version and a new suite for every conversation. Taking the larger set now is cheaper than that.
+- Signal's PQXDH and CNSA 2.0 also use ML-KEM-1024.
+- **Cost:** +384 bytes for `kemEk` and +480 bytes for `kemCt`, raw. That is about +512 base64url characters per bundle and +640 per founding message, which still fits `MAX_WIRE_BYTES` (§15). Each ML-KEM operation is about 1.5× slower: 15-19 ms against 10-13 ms per operation under `--jitless` V8 on an Apple M4 Pro, 0.2-0.3 ms for both with the JIT (§18). The prekey is unchanged: it stores the 64-byte seed.
+- **What it does not change:** the hybrid. If ML-KEM fails outright, `SK` still rests on the three X25519 terms (§6.2), as in 1.x, and authentication never rested on ML-KEM (§5.3, §6.1).
 
 Encodings, input rules, timestamps, JCS, strict objects, parameter order, callbacks, the clock and plain objects follow SPEC 1.x §4.1-§4.8, with these changes:
 
-- **Fixed lengths (§4.1):** X25519 keys 32, `kemEk` 1,184, `kemCt` 1,088, `kemSeed` 64, `psk` 32, commitment 32, nonce 12, digests 32. Signatures and `sid` no longer exist.
+- **Fixed lengths (§4.1):** X25519 keys 32, `kemEk` 1,568, `kemCt` 1,568, `kemSeed` 64, `psk` 32, commitment 32, nonce 12, digests 32. Signatures and `sid` no longer exist.
 - **Keys (§4.2):** the X25519 rules are unchanged. `kemEk` is checked as above wherever it is decoded (bundle, state), and a failure → `E2EE_INVALID_KEY`. The Ed25519 rules are deleted.
 - **Identifiers (§4.3):** `conversationId`, `deviceId`, `senderDeviceId`, `recipientDeviceId` and `envelopeId`. `accountId` and `requestId` are deleted.
 - **Integers (§4.4):** `prekeyId` is in `[1, 2^31−1]`. `spkId`, `otpId` and `epoch` are deleted.
@@ -277,7 +288,7 @@ The replay rule is SPEC 1.x §7.6 restricted to one session. A replay is detecte
 
 - The library gives no recovery signals. `SKIP_TOO_LARGE` and repeated decrypt failures are reported as errors, and what to do about them is the consumer's choice. In BRNR that means ending the chat.
 - **Liveness.** A responder whose prekey is gone (it accepted, then lost the state) fails with `E2EE_PREKEY_UNKNOWN` on any new founding attempt. A hostile server can drop messages, which it always could, but it can no longer force re-initiations (THREATMODEL 1.x item 2 is gone).
-- **Consumer rule:** the responder's client sends one control message as soon as it accepts. That ends the initiator's `pending` phase, so later messages stop carrying the 1.5 KB handshake.
+- **Consumer rule:** the responder's client sends one control message as soon as it accepts. That ends the initiator's `pending` phase, so later messages stop carrying the 2.3 KB handshake.
 
 ## 9. Session state (`v: 3`)
 
@@ -425,21 +436,21 @@ Deleted codes: `E2EE_BUNDLE_SIGNATURE_INVALID`, `E2EE_DEVICE_LIST_INVALID`, `E2E
 
 ## 15. Limits
 
-| Limit                       | Value                                                                                                           |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `MAX_PLAINTEXT_BYTES`       | 8,192                                                                                                           |
-| `PADDING_BUCKETS`           | as in 1.x                                                                                                       |
-| `MAX_WIRE_BYTES`            | **16,384**. The exact worst case comes from the `wire-size-v3.json` vector, and is recorded here when it exists |
-| `MAX_SKIP`                  | 1,000                                                                                                           |
-| `MAX_SKIPPED_KEYS`          | 2,000                                                                                                           |
-| `SKIPPED_KEY_TTL_MS`        | 30 days                                                                                                         |
-| `MAX_PREV_REMOTE_DH`        | 64                                                                                                              |
-| `FINGERPRINT_ITERATIONS`    | 5,200                                                                                                           |
-| `SAFETY_NUMBER_DIGITS`      | 60                                                                                                              |
-| `SAFETY_NUMBER_VERSION`     | **2**                                                                                                           |
-| `MAX_ID_BYTES`              | 128                                                                                                             |
-| `MAX_INT`                   | 2^31−1                                                                                                          |
-| `FUTURE_STAMP_TOLERANCE_MS` | 24 h                                                                                                            |
+| Limit                       | Value                                                                                                                                                            |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAX_PLAINTEXT_BYTES`       | 8,192                                                                                                                                                            |
+| `PADDING_BUCKETS`           | as in 1.x                                                                                                                                                        |
+| `MAX_WIRE_BYTES`            | **16,384**. Estimated worst case about 14.3 KB with ML-KEM-1024; the exact figure comes from the `wire-size-v3.json` vector, and is recorded here when it exists |
+| `MAX_SKIP`                  | 1,000                                                                                                                                                            |
+| `MAX_SKIPPED_KEYS`          | 2,000                                                                                                                                                            |
+| `SKIPPED_KEY_TTL_MS`        | 30 days                                                                                                                                                          |
+| `MAX_PREV_REMOTE_DH`        | 64                                                                                                                                                               |
+| `FINGERPRINT_ITERATIONS`    | 5,200                                                                                                                                                            |
+| `SAFETY_NUMBER_DIGITS`      | 60                                                                                                                                                               |
+| `SAFETY_NUMBER_VERSION`     | **2**                                                                                                                                                            |
+| `MAX_ID_BYTES`              | 128                                                                                                                                                              |
+| `MAX_INT`                   | 2^31−1                                                                                                                                                           |
+| `FUTURE_STAMP_TOLERANCE_MS` | 24 h                                                                                                                                                             |
 
 Deleted: `MAX_SESSIONS`, `MAX_ACCEPTED_HANDSHAKES`, `MAX_RECOVERIES_PER_DAY`, `RECOVERY_*`, `REFRESH_INTERVAL_MS`, `RETIRED_SESSION_TTL_MS`, `MAX_PENDING_RECORDS`, `MAX_DEVICES`, `MAX_SUITES` and `MAX_STABLE_ID_BYTES`.
 
@@ -497,7 +508,7 @@ These replace the relevant parts of THREATMODEL.md for 2.0.
 **Accepted by the owner on 2026-12-03:**
 
 - **No independent audit.** That covers this protocol and `@noble/post-quantum`, which has never been independently audited either.
-- **No measurement on a low-end device.** ML-KEM-768 in pure JS under Hermes is estimated at 50-120 ms per operation on a Cortex-A53-class phone, from a `--jitless` V8 run (`docs/research/pq-bench.mjs`). Hermes was never measured. Each side runs one or two ML-KEM operations per conversation.
+- **No measurement on a low-end device.** ML-KEM-1024 in pure JS under Hermes is estimated at 75-180 ms per operation on a Cortex-A53-class phone: the 768 estimate of 50-120 ms scaled by the 1.5× measured between the two under `--jitless` V8 (`docs/research/pq-bench.mjs`). The upper end exceeds the plan's 150 ms decision rule; Hermes was never measured, so this is a guess either way. Per conversation the responder runs two keygens (`buildBundle`, `acceptSession`) and one decapsulation, and the initiator one encapsulation.
 - **No constant-time claim for ML-KEM in JS.** The noble README says so, and THREATMODEL 1.x item 16 stands for X25519. Local timing attackers are out of scope.
 - **No zeroisation:** keys pass through JS strings (1.x item 8).
 
@@ -524,11 +535,11 @@ Every vector file is regenerated for v3, and the 1.x files are deleted.
 - a handshake sent to an initiator;
 - a second founding handshake to a responder.
 
-**ML-KEM conformance in CI:** NIST ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` for ML-KEM-768, the Wycheproof `mlkem_768_*` files, and the C2SP CCTV ML-KEM edge cases. All run against the pinned `@noble/post-quantum`.
+**ML-KEM conformance in CI:** NIST ACVP `ML-KEM-keyGen-FIPS203` and `ML-KEM-encapDecap-FIPS203` for ML-KEM-1024 (including the encapsulation- and decapsulation-key checks), the Wycheproof `mlkem_1024_*` files, and the C2SP CCTV ML-KEM-1024 `modulus` and `strcmp` files. CCTV's `unluckysample` vectors are excluded: they target FIPS 203 ipd key generation, and their keys do not match FIPS 203 final. The test also checks noble against `node:crypto` on the same seeds. All run against the pinned `@noble/post-quantum`.
 
 **Reference implementation:** `scripts/ref/` implements v3 from this document alone and must reproduce every vector. For ML-KEM it uses `node:crypto` (OpenSSL 3.5; CI runs Node 24.19), which gives an independent check of keygen and decapsulation.
 
 **Open:** `node:crypto` takes no caller-supplied encapsulation randomness, so it cannot reproduce `kemCt` from the tape.
 
 - The reference implementation therefore checks the initiator's encapsulation by decapsulating the vector's `kemCt` and comparing `SS`.
-- Whether `node:crypto` imports a seed-only PKCS#8 ML-KEM key (needed for keygen from `kemSeed`) is unverified. If it can't, the reference implementation takes `kemEk` and `dk` from noble, and the independent check narrows to decapsulation. Record which case holds in this section.
+- **Resolved 2026-12-03:** Node 24.19 `node:crypto` imports a seed-only PKCS#8 ML-KEM-1024 key (OID 2.16.840.1.101.3.4.4.3, private key choice `[0]` with the 64-byte `d ‖ z`), and gives the same `kemEk` as noble on the same seed. The reference implementation therefore does keygen from `kemSeed` independently of noble. Node 22 (OpenSSL 3.0) has no ML-KEM; the differential test skips there, and `verify` runs on Node 24.

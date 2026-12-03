@@ -1,6 +1,7 @@
 // The only module that imports @noble/* (SPEC §3, enforced by ESLint).
 import { ed25519, x25519 } from "@noble/curves/ed25519.js";
-import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { chacha20poly1305, xchacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { ml_kem1024 } from "@noble/post-quantum/ml-kem.js";
 import {
   sha256 as nobleSha256,
   sha512 as nobleSha512,
@@ -9,13 +10,24 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { fail } from "./errors.js";
 
-/** Counted-operation budget units (SPEC §17). Read by the benchmark only. */
-export const ops = { kdfCk: 0, hkdf: 0, x25519: 0, aeadOpen: 0 };
+/** Counted-operation budget units (SPEC §17, SPEC-2.0 §15). Read by the benchmark only. */
+export const ops = {
+  kdfCk: 0,
+  hkdf: 0,
+  x25519: 0,
+  aeadOpen: 0,
+  kemKeygen: 0,
+  kemEncaps: 0,
+  kemDecaps: 0,
+};
 
-export const sha256 = (m: Uint8Array): Uint8Array => nobleSha256(m);
-export const sha512 = (m: Uint8Array): Uint8Array => nobleSha512(m);
+/** SPEC-2.0 §3: every array handed to noble is a fresh copy (noble-post-quantum #58). */
+const cp = (b: Uint8Array): Uint8Array => new Uint8Array(b);
+
+export const sha256 = (m: Uint8Array): Uint8Array => nobleSha256(cp(m));
+export const sha512 = (m: Uint8Array): Uint8Array => nobleSha512(cp(m));
 export const hmacSha256 = (k: Uint8Array, m: Uint8Array): Uint8Array =>
-  hmac(nobleSha256, k, m);
+  hmac(nobleSha256, cp(k), cp(m));
 
 export function hkdfSha256(
   salt: Uint8Array,
@@ -24,13 +36,13 @@ export function hkdfSha256(
   length: number,
 ): Uint8Array {
   ops.hkdf++;
-  return hkdf(nobleSha256, ikm, salt, info, length);
+  return hkdf(nobleSha256, cp(ikm), cp(salt), cp(info), length);
 }
 
 /** `count = false` for input validation, which the SPEC §17 budget excludes. */
 export function x25519PublicKey(sk: Uint8Array, count = true): Uint8Array {
   if (count) ops.x25519++;
-  return x25519.getPublicKey(sk);
+  return x25519.getPublicKey(cp(sk));
 }
 
 /** X25519 with the SPEC §4.2 check: a low-order peer key or an all-zero result → E2EE_INVALID_KEY. */
@@ -39,7 +51,7 @@ export function x25519Dh(sk: Uint8Array, pk: Uint8Array): Uint8Array {
   let out: Uint8Array;
   try {
     // noble 2.x rejects low-order u-coordinates before the ladder; inputs are 32 bytes here.
-    out = x25519.getSharedSecret(sk, pk);
+    out = x25519.getSharedSecret(cp(sk), cp(pk));
   } catch {
     return fail("E2EE_INVALID_KEY", "X25519 result is all zero");
   }
@@ -54,10 +66,10 @@ export function x25519Dh(sk: Uint8Array, pk: Uint8Array): Uint8Array {
 }
 
 export const ed25519PublicKey = (seed: Uint8Array): Uint8Array =>
-  ed25519.getPublicKey(seed);
+  ed25519.getPublicKey(cp(seed));
 
 export const ed25519Sign = (seed: Uint8Array, msg: Uint8Array): Uint8Array =>
-  ed25519.sign(msg, seed);
+  ed25519.sign(cp(msg), cp(seed));
 
 /** Strict RFC 8032 verification (zip215: false). Never throws. */
 export function ed25519Verify(
@@ -66,7 +78,7 @@ export function ed25519Verify(
   pk: Uint8Array,
 ): boolean {
   try {
-    return ed25519.verify(sig, msg, pk, { zip215: false });
+    return ed25519.verify(cp(sig), cp(msg), cp(pk), { zip215: false });
   } catch {
     return false;
   }
@@ -75,7 +87,7 @@ export function ed25519Verify(
 /** SPEC §4.2: the key decodes strictly to a point that is not of small order. */
 export function ed25519PublicKeyValid(pk: Uint8Array): boolean {
   try {
-    return !ed25519.Point.fromBytes(pk, false).isSmallOrder();
+    return !ed25519.Point.fromBytes(cp(pk), false).isSmallOrder();
   } catch {
     return false;
   }
@@ -87,7 +99,7 @@ export function aeadSeal(
   plaintext: Uint8Array,
   aad: Uint8Array,
 ): Uint8Array {
-  return xchacha20poly1305(key, nonce, aad).encrypt(plaintext);
+  return xchacha20poly1305(cp(key), cp(nonce), cp(aad)).encrypt(cp(plaintext));
 }
 
 /** Returns null on authentication failure. */
@@ -99,10 +111,86 @@ export function aeadOpen(
 ): Uint8Array | null {
   ops.aeadOpen++;
   try {
-    return xchacha20poly1305(key, nonce, aad).decrypt(ciphertext);
+    return xchacha20poly1305(cp(key), cp(nonce), cp(aad)).decrypt(
+      cp(ciphertext),
+    );
   } catch {
     return null;
   }
+}
+
+/** ChaCha20-Poly1305, RFC 8439 (SPEC-2.0 §7.3). The caller supplies a 12-byte nonce. */
+export function chachaSeal(
+  key: Uint8Array,
+  nonce: Uint8Array,
+  plaintext: Uint8Array,
+  aad: Uint8Array,
+): Uint8Array {
+  return chacha20poly1305(cp(key), cp(nonce), cp(aad)).encrypt(cp(plaintext));
+}
+
+/** Returns null on authentication failure or a nonce that is not 12 bytes. */
+export function chachaOpen(
+  key: Uint8Array,
+  nonce: Uint8Array,
+  ciphertext: Uint8Array,
+  aad: Uint8Array,
+): Uint8Array | null {
+  ops.aeadOpen++;
+  try {
+    return chacha20poly1305(cp(key), cp(nonce), cp(aad)).decrypt(
+      cp(ciphertext),
+    );
+  } catch {
+    return null;
+  }
+}
+
+const KEM_EK_BYTES = 1568;
+const KEM_Q = 3329;
+
+/**
+ * FIPS 203 §7.2 encapsulation-key check: the length, and every 12-bit coefficient of the
+ * 4 × 256 encoded polynomials (the first 1,536 bytes) is below q. The 32-byte rho is not checked.
+ */
+export function kemEkValid(ek: Uint8Array): boolean {
+  if (ek.length !== KEM_EK_BYTES) return false;
+  for (let i = 0; i < KEM_EK_BYTES - 32; i += 3) {
+    const b0 = ek[i] as number;
+    const b1 = ek[i + 1] as number;
+    const b2 = ek[i + 2] as number;
+    if ((b0 | ((b1 & 0x0f) << 8)) >= KEM_Q || ((b1 >> 4) | (b2 << 4)) >= KEM_Q)
+      return false;
+  }
+  return true;
+}
+
+/** ML-KEM-1024 KeyGen_internal(d, z) with seed = d ‖ z (64 bytes). `dk` never leaves memory. */
+export function kemKeygen(seed: Uint8Array): {
+  ek: Uint8Array;
+  dk: Uint8Array;
+} {
+  ops.kemKeygen++;
+  const { publicKey, secretKey } = ml_kem1024.keygen(cp(seed));
+  return { ek: publicKey, dk: secretKey };
+}
+
+/** ML-KEM-1024 Encaps_internal(ek, m). A key failing the §7.2 check → E2EE_INVALID_KEY. */
+export function kemEncaps(
+  ek: Uint8Array,
+  m: Uint8Array,
+): { ct: Uint8Array; ss: Uint8Array } {
+  if (!kemEkValid(ek))
+    return fail("E2EE_INVALID_KEY", "ML-KEM encapsulation key fails the check");
+  ops.kemEncaps++;
+  const { cipherText, sharedSecret } = ml_kem1024.encapsulate(cp(ek), cp(m));
+  return { ct: cipherText, ss: sharedSecret };
+}
+
+/** ML-KEM-1024 Decaps_internal. Never fails on a wrong ciphertext: it returns the implicit-rejection key. */
+export function kemDecaps(dk: Uint8Array, ct: Uint8Array): Uint8Array {
+  ops.kemDecaps++;
+  return ml_kem1024.decapsulate(cp(ct), cp(dk));
 }
 
 /** Constant time for equal lengths; lengths are not secret. */

@@ -1,11 +1,11 @@
 # brnr-e2ee 2.0: hybrid post-quantum protocol v3
 
-Status: approved · Tier: full · Baseline: b9f2d30 · Updated: 2026-12-03
-Now: S1 next.
+Status: building · Tier: full · Baseline: b9f2d30 · Updated: 2026-12-03
+Now: S2 next.
 
 ## Outcome
 
-brnr-e2ee 2.0.0 implements SPEC-2.0 (suite `x25519-mlkem768-chacha20poly1305-sha256-v3`) and nothing else: v1, v2, Ed25519, device lists, link, recovery and multi-session code, tests, vectors and docs are gone, and an independent reference implementation reproduces every v3 vector.
+brnr-e2ee 2.0.0 implements SPEC-2.0 (suite `x25519-mlkem1024-chacha20poly1305-sha256-v3`) and nothing else: v1, v2, Ed25519, device lists, link, recovery and multi-session code, tests, vectors and docs are gone, and an independent reference implementation reproduces every v3 vector.
 Done when:
 
 - `npm run verify && npm run docs && npm run lint:package` exits 0 at the end of every slice (C-VERIFY<n>)
@@ -16,12 +16,13 @@ Done when:
 ## Decisions
 
 - [one-way] Add runtime dependency `@noble/post-quantum`, exactly `0.7.1` (npm, by paulmillr, same author as the three noble deps; its deps are the exact noble versions already pinned). Reason: SPEC-2.0 §3. Decided: owner 2026-12-03 (reimplementation prompt)
+- [one-way] ML-KEM-1024 instead of ML-KEM-768: new suite id, `kemEk`/`kemCt` 1,568 bytes, conformance data for 1024 only. Reason: margin after Anthropic's 2026-11-30 structured-lattice papers, before any release (SPEC-2.0 §3.1). Decided: owner 2026-12-03
 - [one-way] Break every public API, wire, state and vector contract; no 1.x input is accepted or migrated. Reason: no users; SPEC-2.0 §0. Decided: owner 2026-12-03
 - [one-way] Delete v1/v2 code, tests and vectors instead of deprecating them. Reason: prompt "delete, don't deprecate". Decided: owner 2026-12-03
 - Build v3 beside 1.x in `src/v3/` and `test/v3/`, then cut over in S8 (move into `src/`, delete 1.x). Reason: v3 structs change every layer at once, so an in-place rewrite breaks `verify` from the first schema change until the last; side-by-side keeps every gate green each slice. Rejected: in-place mutation of v2, which needs a coherent intermediate protocol, vectors and ref at every slice.
 - Shared modules are extended in place, not forked: `primitives.ts` (ML-KEM, ChaCha20-Poly1305 IETF, input copies, `ops.kem*`), `context.ts`, `errors.ts` (adds `E2EE_SESSION_EXISTS`), `jcs.ts`, `drbg.ts`, padding in `codec.ts`. Reason: reuse; v3 needs them unchanged or extended.
 - v3 vectors go to `vectors/v3/` with their own generator and ref check (`vectors:check:v3`, `ref:check:v3` in `verify`) until S8 moves them to `vectors/`. Reason: spec file names (`ratchet-linear.json`, `padding.json`, `jcs.json`) collide with 1.x files during the parallel phase.
-- Spec §19 open item answered: Node 24.19 `node:crypto` imports a seed-only PKCS#8 ML-KEM-768 key (checked 2026-12-03). Reason: the ref can then do keygen from `kemSeed` independently of noble. S1 adds a differential test noble vs `node:crypto` to confirm equal `kemEk`.
+- Spec §19 open item answered: Node 24.19 `node:crypto` imports a seed-only PKCS#8 ML-KEM-1024 key (checked 2026-12-03, recorded in SPEC-2.0 §19). Reason: the ref can then do keygen from `kemSeed` independently of noble. S1 adds a differential test noble vs `node:crypto` to confirm equal `kemEk`.
 - Mutation covers old and new files every slice: S1 sets `mutate: ["src/**/*.ts", "!src/index.ts"]`, and each slice from S2 logs the per-file gate lines for `src/v3/*`. Reason: the gate must see v3 as it lands, not first at S8; old files are unchanged so they cost time, not risk.
 - `E2EE_SESSION_EXISTS` joins the shared `errors.ts` in S2; the 1.x exhaustive test gets a logged exemption for it until S8. The v3 exhaustive test asserts against a literal list of the 16 §14 codes. Reason: no 1.x path can raise it, and the shared list keeps the five deleted codes until S8.
 - The noble-vs-`node:crypto` differential test skips when `node:crypto` lacks ML-KEM (Node 22 in the CI matrix ships OpenSSL 3.0). Reason: `verify` runs it on `.nvmrc` 24.19; the ref check covers it again in S7.
@@ -44,13 +45,13 @@ Done when:
 
 ## Slices
 
-### S1: Primitives: ML-KEM-768, ChaCha20-Poly1305, copies [todo]
+### S1: Primitives: ML-KEM-1024, ChaCha20-Poly1305, copies [done]
 
-Goal: `primitives.ts` gains `kemKeygen(seed)`, `kemEncaps(ek, m)` (FIPS 203 §7.2 ek check → `E2EE_INVALID_KEY`), `kemDecaps(dk, ct)`, `chachaSeal/Open` (12-byte nonce), copies every input, counts `ops.kemKeygen/kemEncaps/kemDecaps`. ACVP keyGen + encapDecap (768), Wycheproof `mlkem_768_*`, C2SP CCTV edge cases vendored under `test/data/` with source and licence; noble-vs-`node:crypto` keygen differential.
-Touch: `package.json`, `package-lock.json`, `scripts/check-deps.mjs`, `test/errors.exhaustive.test.ts`, `src/primitives.ts`, `test/v3/primitives.test.ts (new)`, `test/v3/mlkem-conformance.test.ts (new)`, `test/data/mlkem (new)`, `test/data/wycheproof`, `stryker.config.mjs`
+Goal: `primitives.ts` gains `kemKeygen(seed)`, `kemEncaps(ek, m)` (FIPS 203 §7.2 ek check → `E2EE_INVALID_KEY`), `kemDecaps(dk, ct)`, `chachaSeal/Open` (12-byte nonce), copies every input, counts `ops.kemKeygen/kemEncaps/kemDecaps`. ACVP keyGen + encapDecap (1024), Wycheproof `mlkem_1024_*`, C2SP CCTV `modulus` and `strcmp` (1024) vendored under `test/data/` with source and licence; noble-vs-`node:crypto` keygen differential.
+Touch: `package.json`, `package-lock.json`, `scripts/check-deps.mjs`, `test/defects.test.ts`, `SPEC-2.0.md`, `docs/research/post-quantum.md`, `docs/research/reimplementation-prompt.md`, `src/primitives.ts`, `test/v3/primitives.test.ts (new)`, `test/v3/mlkem-conformance.test.ts (new)`, `test/data/mlkem (new)`, `test/data/wycheproof`, `stryker.config.mjs`
 Checks: C1, C1b, C-VERIFY1
 
-- Risk: vendored conformance files are large (ACVP JSON is MBs). Detect: repo size diff. Fallback: keep only the ML-KEM-768 cases, recorded in `test/data/mlkem/NOTICE.md`.
+- Risk: vendored conformance files are large (ACVP JSON is MBs). Detect: repo size diff. Fallback: keep only the ML-KEM-1024 cases, recorded in `test/data/mlkem/NOTICE.md`.
 - Risk: noble's ek check is not exposed. Detect: unreduced-coefficient test passes without `E2EE_INVALID_KEY`. Fallback: implement the §7.2 modulus check (decode 12-bit, all < 3329) in `primitives.ts`.
 
 ### S2: Identity, prekey, bundle, invite [todo]
@@ -115,3 +116,6 @@ Checks: C10, C-VERIFY9
 - 2026-12-03: Plan review (jig-reviewer): fixed mutate glob for src/v3, SESSION_EXISTS vs 1.x exhaustive test, C9 matching the X25519 import path, Node 22 CI matrix vs node:crypto ML-KEM, per-slice verify checks, C8 able to fail, docs + lint:package gates, C7b §19 completeness.
 - 2026-12-03: Mutation is not in checks.json (runs longer than the 600 s check cap); each slice logs its `npm run mutation` gate line instead.
 - 2026-12-03: Approved by agent; one-way doors (new dep, API break, deletion) were decided by the owner in the reimplementation prompt, so no gate applied.
+- 2026-12-03: Owner moved the suite to ML-KEM-1024 after Anthropic's 2026-11-30 lattice papers (judged impractical against ML-KEM by the authors, CIRG and Trail of Bits; taken as margin). S1 switched to `ml_kem1024`, 1024 conformance data re-vendored (768 removed), a 768/512 substitution test added, `node:crypto` 1024 seed import confirmed; SPEC-2.0 gains §3.1 and updated §15/§18/§19, research doc gains a dated amendment with re-measured timings. CCTV `unluckysample` dropped (FIPS 203 ipd keygen). The stale 768 mutation run was stopped.
+- 2026-12-03 23:14: jig verify S1: C1 pass; C1b pass; C-VERIFY1 pass
+- 2026-12-04: S1 mutation gate: `mutation-gate: overall 97.38% (2491/2558)`, src/primitives.ts 98.86% (87/88), every file ≥ 85%. S1 done: primitives gain ML-KEM-1024 (keygen from seed, encaps with supplied m, never-failing decaps, own FIPS 203 §7.2 ek check), ChaCha20-Poly1305 IETF, input copies and `ops.kem*`; conformance (ACVP, Wycheproof, CCTV, node:crypto differential) in `test/v3/mlkem-conformance.test.ts`. 1.x tests: none ported or deleted in this slice; `test/defects.test.ts` D14 dependency list updated for `@noble/post-quantum`. Pre-existing flake seen once: `test/security/bounds.test.ts` F2 wall-clock compare under parallel load (passes alone; skipped in CI; deleted in S8).

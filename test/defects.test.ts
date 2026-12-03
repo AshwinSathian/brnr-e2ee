@@ -329,6 +329,7 @@ describe("D1-D14 (task brief §3)", () => {
       "@noble/ciphers",
       "@noble/curves",
       "@noble/hashes",
+      "@noble/post-quantum",
       "zod",
     ]);
     for (const v of Object.values(pkg.dependencies))
