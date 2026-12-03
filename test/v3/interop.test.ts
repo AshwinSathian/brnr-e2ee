@@ -39,6 +39,8 @@ const refPath = "../../scripts/ref/ref-v3.mjs";
 const R = (await import(refPath)) as Ref;
 
 const CONV = "interop-1";
+/** A library engine used only to parse and re-serialise the ref's states. */
+const libReader = party("interop-reader").e;
 const clock = testClock();
 
 /** One endpoint of a conversation, backed by either implementation. */
@@ -241,8 +243,10 @@ function run(libIsCreator: boolean, ops: Op[], tag: string): number {
       const text = e.stateText();
       // The other implementation parses and re-serialises it byte for byte (§9.1 is one format).
       const other =
-        e === lib.end ? R.serializeState(R.parseState(JSON.parse(text))) : null;
-      if (other !== null) expect(other).toBe(text);
+        e === lib.end
+          ? R.serializeState(R.parseState(JSON.parse(text)))
+          : libReader.serializeState(libReader.parseState(text));
+      expect(other).toBe(text);
       e.load(text);
       expect(e.stateText()).toBe(text);
     } else {

@@ -1,9 +1,10 @@
 // SPEC-2.0 §12 (SPEC 1.x §14 with MessageV3, a 12-byte nonce and v: 3). Ported from 1.x
 // test/unit/report.test.ts.
 import { describe, expect, it } from "vitest";
+import fc from "fast-check";
 import { b64uEncode } from "../../src/codec.js";
 import { sha256 } from "../../src/primitives.js";
-import { adOf, expectCode, found, party, send } from "./helpers.js";
+import { adOf, expectCode, found, party, RUNS, send } from "./helpers.js";
 
 function delivered() {
   const a = party("alice");
@@ -95,6 +96,43 @@ describe("report disclosure (§12)", () => {
           { ...ok, message: { ...m, v: 2 } as never },
         ]),
       "E2EE_UNSUPPORTED_VERSION",
+    );
+  });
+});
+
+describe("verifyReportDisclosureItem on hostile input (SPEC-2.0 §3 boolean verifiers)", () => {
+  it("returns false and never throws: arbitrary values, throwing getters and Proxies", () => {
+    const { b, m, r } = delivered();
+    const item = b.e.buildReportDisclosure([
+      {
+        envelopeId: "e",
+        message: m,
+        messageKey: r.messageKey,
+        plaintext: r.plaintext,
+      },
+    ]).items[0]!;
+    const boom = () => {
+      throw new TypeError("hostile");
+    };
+    const hostile: unknown[] = [
+      new Proxy({}, { get: boom, has: boom, ownKeys: boom }),
+      {
+        ...item,
+        get message() {
+          return boom();
+        },
+      },
+      { ...item, message: new Proxy({}, { get: boom, ownKeys: boom }) },
+      { ...item, messageKey: { toString: boom } },
+    ];
+    for (const h of hostile)
+      expect(b.e.verifyReportDisclosureItem(h as never)).toBe(false);
+    fc.assert(
+      fc.property(
+        fc.anything(),
+        (x) => b.e.verifyReportDisclosureItem(x as never) === false,
+      ),
+      { numRuns: RUNS },
     );
   });
 });

@@ -85,7 +85,7 @@ Encodings, input rules, timestamps, JCS, strict objects, parameter order, callba
   - There is one shape per struct, so the "suite shapes" paragraph is deleted.
   - Nested structs: `header`, `ad`, `handshake` and `founding`.
 - **String input (§4.7):** `parseMessage` and `parseBundle` refuse text longer than `MAX_WIRE_BYTES` UTF-16 code units with `E2EE_INVALID_INPUT` before `JSON.parse`. Object input keeps the checks it had: `parseMessage` measures `len(JCS)` after the parse, and a bundle has no size limit beyond its fixed field lengths. A string's UTF-16 length never exceeds its UTF-8 byte length, so no text within the limit is refused.
-- **Parameters (§4.8):** key-pair structs are `self` and `prekey`. Boolean verifiers are `verifyBundle`, `verifySafetyNumberPayload` and `verifyReportDisclosureItem`.
+- **Parameters (§4.8):** key-pair structs are `self` and `prekey`. Boolean verifiers are `verifyBundle`, `verifySafetyNumberPayload` and `verifyReportDisclosureItem`. None throws on any argument: a hostile argument (a throwing getter or Proxy) is malformed and gives `false`. `verifyBundle` and `verifyReportDisclosureItem` let an error that is not an `E2eeError` propagate, because only a library bug raises one; `verifySafetyNumberPayload` calls nothing but byte comparisons, so any throw there comes from reading an argument and gives `false`.
 
 ## 4. Labels
 

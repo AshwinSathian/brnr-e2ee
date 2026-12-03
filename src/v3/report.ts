@@ -7,7 +7,7 @@ import {
   utf8DecodeStrict,
   utf8Encode,
 } from "../codec.js";
-import { fail } from "../errors.js";
+import { E2eeError, fail } from "../errors.js";
 import { readParams } from "../parse.js";
 import { chachaOpen, ctEqual } from "../primitives.js";
 import { aadOf, unpad } from "./ratchet.js";
@@ -52,7 +52,7 @@ export function buildReportDisclosure(items: unknown): ReportDisclosure {
   };
 }
 
-/** Never throws. Opens the message with messageKey and compares the plaintext in constant time. */
+/** Never throws on any input. Opens the message with messageKey and compares the plaintext in constant time. */
 export function verifyReportDisclosureItem(item: unknown): boolean {
   try {
     const p = readParams(item, [
@@ -75,7 +75,9 @@ export function verifyReportDisclosureItem(item: unknown): boolean {
     );
     if (padded === null) return false;
     return ctEqual(unpad(padded), expected);
-  } catch {
-    return false;
+  } catch (e) {
+    // Hostile arguments surface as E2eeError (readParams, parseMessage); anything else is a library bug.
+    if (e instanceof E2eeError) return false;
+    throw e;
   }
 }

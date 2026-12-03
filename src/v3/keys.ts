@@ -23,7 +23,6 @@ export const parseIdentity = (x: unknown): DeviceIdentity =>
 export const parsePrekey = (x: unknown): Prekey =>
   parseStrict(prekeySchema, x, "state", { v: 3 });
 
-/** SPEC-2.0 §5.2: strict parse, then the FIPS 203 §7.2 check on kemEk → E2EE_INVALID_KEY. */
 /**
  * Wire JSON text, refused before JSON.parse when longer than MAX_WIRE_BYTES. A string's UTF-16 length
  * never exceeds its UTF-8 byte length, so this never refuses text that fits.
@@ -34,6 +33,7 @@ export function fromWireText(x: unknown): unknown {
   return fromJsonText(x, "E2EE_INVALID_INPUT");
 }
 
+/** SPEC-2.0 §5.2: strict parse, then the FIPS 203 §7.2 check on kemEk → E2EE_INVALID_KEY. */
 export function parseBundle(x: unknown): Bundle {
   const b = parseStrict(bundleSchema, fromWireText(x), "wire", {
     v: 3,

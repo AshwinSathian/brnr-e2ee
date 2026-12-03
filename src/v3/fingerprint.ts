@@ -73,6 +73,7 @@ export function verifySafetyNumberPayload(
     const b = ctEqual(scanned.subarray(34, 66), q.subarray(2, 34));
     return a && b;
   } catch {
+    // Only argument reads can throw here (a Proxy, a getter); the sole library call is ctEqual.
     return false;
   }
 }

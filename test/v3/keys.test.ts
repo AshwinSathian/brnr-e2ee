@@ -63,14 +63,14 @@ describe("generatePrekey", () => {
     });
   });
 
-  it("holds no kemEk, and stays under 560 bytes of JSON at the largest conversationId and prekeyId", () => {
+  it("holds no kemEk, and is at most 469 bytes of JSON at the largest conversationId and prekeyId", () => {
     const { e } = makeE2ee("pk-size");
     const p = e.generatePrekey({
       conversationId: "c".repeat(128),
       prekeyId: LIMITS.MAX_INT,
     });
     expect(Object.keys(p)).not.toContain("kemEk");
-    expect(JSON.stringify(p).length).toBeLessThan(560);
+    expect(JSON.stringify(p).length).toBeLessThanOrEqual(469); // SPEC-2.0 §5.1
   });
 
   it("prekeyId must be an integer in [1, 2^31−1] → else E2EE_INVALID_INPUT, no draws", () => {
