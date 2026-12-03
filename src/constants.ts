@@ -3,7 +3,7 @@ export const SUITE = "x25519-mlkem1024-chacha20poly1305-sha256-v3" as const;
 export type SuiteId = typeof SUITE;
 export const SUITES: readonly SuiteId[] = Object.freeze([SUITE]);
 
-/** Fixed byte lengths (SPEC §3, §4.1). Not public. */
+/** Fixed byte lengths (SPEC §3, §3.2). Not public. */
 export const LEN = Object.freeze({
   key: 32,
   kemEk: 1568,

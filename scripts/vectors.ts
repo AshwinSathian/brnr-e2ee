@@ -383,7 +383,7 @@ class Script {
         dhs: { sk: string };
       };
       if (m.header.dh !== prev.dhr && prev.rk !== next.rk) {
-        // §7.2 / SPEC §7.6 DH ratchet step, recomputed.
+        // §7.2 / SPEC §7.7 step 4.4 DH ratchet step, recomputed.
         const dh1 = x25519Dh(raw(prev.dhs.sk), raw(m.header.dh));
         const [rk1, ckr] = kdfRk(raw(prev.rk), dh1);
         const dh2 = x25519Dh(raw(next.dhs.sk), raw(m.header.dh));
@@ -1297,7 +1297,7 @@ export function buildVectors(): Record<string, string> {
     ];
     files["padding.json"] = {
       description:
-        "pad/unpad (SPEC §7.5 = SPEC §7.5): bucket edges; 8193 → E2EE_PLAINTEXT_TOO_LARGE; bad padding → E2EE_INVALID_PADDING",
+        "pad/unpad (SPEC §7.5): bucket edges; 8193 → E2EE_PLAINTEXT_TOO_LARGE; bad padding → E2EE_INVALID_PADDING",
       buckets: [64, 128, 256, 512, 1024, 2048, 4096, 8196],
       valid: lengths.map((n) => {
         const p = Uint8Array.from({ length: n }, (_, i) => (i * 7 + 1) & 255);

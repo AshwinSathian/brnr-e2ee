@@ -1,4 +1,4 @@
-// SPEC §12 (SPEC §12 with MessageV3, a 12-byte nonce and v: 3). Ported from 1.x
+// SPEC §12 (with MessageV3, a 12-byte nonce and v: 3). Ported from 1.x
 // test/unit/report.test.ts.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";

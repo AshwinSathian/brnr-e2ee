@@ -51,7 +51,7 @@ export function parseMessage(input: unknown): MessageV3 {
     nested: (o) => [[o["handshake"], 3]],
     suites: { of: (o) => [o["suite"]], known: SUITES },
   }) as MessageV3;
-  // Unreachable: the largest valid message is 13,926 bytes (SPEC §15, wire-size-v3.json). Kept because §4.7 requires it.
+  // Unreachable: the largest valid message is 13,926 bytes (SPEC §15, wire-size-v3.json). Kept because §3.8 requires it.
   // Stryker disable all: unreachable, see above
   if (jcs(m).length > LIMITS.MAX_WIRE_BYTES)
     fail("E2EE_INVALID_INPUT", "message over MAX_WIRE_BYTES");

@@ -12,9 +12,12 @@ const section = spec.slice(
 const tableCodes = [...section.matchAll(/^\| `(E2EE_[A-Z_]+)` +\|/gm)].map(
   (m) => m[1]!,
 );
-const deleted = [...section.matchAll(/`(E2EE_[A-Z_]+)`/g)]
-  .map((m) => m[1]!)
-  .filter((c) => !tableCodes.includes(c));
+const deletedLine = section
+  .split("\n")
+  .find((l) => l.startsWith("These codes no longer exist"))!;
+const deleted = [...deletedLine.matchAll(/`(E2EE_[A-Z_]+)`/g)].map(
+  (m) => m[1]!,
+);
 
 describe("error codes (SPEC §14)", () => {
   it("the spec table has 16 distinct codes", () => {

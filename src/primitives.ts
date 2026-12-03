@@ -140,7 +140,7 @@ export function kemEncaps(
 
 /**
  * ML-KEM-1024 Decaps_internal. A wrong ciphertext of the right length never fails: it gives the
- * implicit-rejection key (SPEC §3). A ciphertext of the wrong length → E2EE_INVALID_INPUT (§4.1),
+ * implicit-rejection key (SPEC §3). A ciphertext of the wrong length → E2EE_INVALID_INPUT (§3.2),
  * and a `dk` that fails the FIPS 203 §7.3 check → E2EE_INVALID_STATE; callers derive `dk` from a
  * validated seed, so the second cannot happen without a bug.
  */

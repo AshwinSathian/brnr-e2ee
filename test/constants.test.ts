@@ -1,4 +1,4 @@
-// SPEC §0, §4.1, §15: the suite, fixed lengths and limits, pinned to their specified values.
+// SPEC §0, §3.2, §15: the suite, fixed lengths and limits, pinned to their specified values.
 // Changing a wire limit is a new suite.
 import { expect, it } from "vitest";
 import { LEN, LIMITS, SUITE, SUITES } from "../src/constants.js";

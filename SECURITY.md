@@ -4,10 +4,11 @@
 
 ## Supported versions
 
-| Version | Supported |
-| ------- | --------- |
-| 2.x     | Yes       |
-| < 2.0   | No        |
+| Version | Supported                                     |
+| ------- | --------------------------------------------- |
+| 2.x     | From the release of 2.0.0 (not yet published) |
+| 1.x     | Until 2.0.0 is released                       |
+| < 1.0   | No                                            |
 
 Only the latest release gets fixes. A fix ships as a new patch release, published from CI with npm provenance.
 

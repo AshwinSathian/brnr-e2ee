@@ -1,7 +1,7 @@
 # brnr-e2ee 2.0: hybrid post-quantum protocol v3
 
-Status: building · Tier: full · Baseline: b9f2d30 · Updated: 2026-12-03
-Now: S3 doing (built, reviewed; mutation pending). S4 and S5 built ahead; each closes after the full mutation run on the current head.
+Status: shipped · Tier: full · Baseline: b9f2d30 · Updated: 2026-12-04
+Now: all slices done. 2.0.0 is built and verified on feat/2.0-pq; not published to npm. Next: the BRNR app in ../brnr (separate session).
 
 ## Outcome
 
@@ -72,7 +72,7 @@ Checks: C2, C-VERIFY2
 
 - Risk: stored prekey JSON exceeds the 400-byte target. Detect: C2 asserts `JSON.stringify(prekey).length < 400`. Fallback: report as a spec issue.
 
-### S3: Handshake (hybrid PQXDH) [doing]
+### S3: Handshake (hybrid PQXDH) [done]
 
 Goal: `initiateSession` and `acceptSession` per §6, with check order exactly as §6.3/§6.4; `pskTag` verified before any KEM op (counted test: zero `ops.kem*` on bad tag); both sides derive equal `SK`; draw order `ek`,`encaps`,`dhs`. Candidate states refuse `serializeState`.
 Touch: `src/x3dh.ts (new)`, `src/schemas.ts`, `src/types.ts`, `src/e2ee.ts`, `src/state.ts (new)`, `src/ratchet.ts (new)`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/handshake.test.ts (new)`, `test/uks.test.ts (new)`, `test/state.test.ts (new)`, `test/helpers.ts`
@@ -80,7 +80,7 @@ Checks: C3, C-VERIFY3
 
 - Risk: a forged `kemCt` surfaces as anything but `E2EE_DECRYPT_FAILED`. Detect: C3 "6. a wrong kemCt under a valid tag" (accept succeeds silently; S4 asserts the first decrypt fails). Fallback: none; fix the code.
 
-### S4: Ratchet, AEAD, single-session state [todo]
+### S4: Ratchet, AEAD, single-session state [done]
 
 Goal: `encrypt`/`decrypt` per §7, state schema and invariants §9, `inspectSession`, re-stamp/prune §9.3, founding resend, `E2EE_SESSION_EXISTS`, handshake-to-initiator → `E2EE_INVALID_INPUT`, `MAX_WIRE_BYTES` 16,384, counted-operation budget §15 with `ops.kem*`. Ports 1.x ratchet, bounds, sessions, edges, defects, fuzz, model tests that apply.
 Touch: `src/ratchet.ts`, `src/session.ts (new)`, `src/state.ts`, `src/schemas.ts`, `src/types.ts`, `src/e2ee.ts`, `src/constants.ts`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/ratchet.test.ts (new)`, `test/session.test.ts (new)`, `test/state.test.ts`, `test/bench.test.ts (new)`, `test/data/bench-baseline.json (new)`, `test/fuzz.test.ts (new)`, `test/model.test.ts (new)`, `test/constants.test.ts (new)`, `test/helpers.ts`
@@ -88,19 +88,19 @@ Checks: C4, C4b, C-VERIFY4
 
 - Risk: state invariant gaps let a candidate persist the prekey sk. Detect: C4 asserts `serializeState(candidate)` throws `E2EE_INVALID_STATE`. Fallback: none.
 
-### S5: KeyStore and withSession [todo]
+### S5: KeyStore and withSession [done]
 
 Goal: §10 `withSession` with `pendingPrekeyDelete` crash recovery (crash between `putSession` and `deletePrekey` is flushed next call); prekey deleted only after the session is durable. A two-party in-memory conversation through `withSession` is the e2e.
 Touch: `src/withSession.ts (new)`, `src/types.ts`, `SPEC.md`, `test/store.ts (new)`, `test/withSession.test.ts (new)`, `test/conversation.e2e.test.ts (new)`
 Checks: C5, C5e, C-VERIFY5
 
-### S6: Safety numbers v2 and report disclosure v3 [todo]
+### S6: Safety numbers v2 and report disclosure v3 [done]
 
 Goal: `safetyNumber(state)`, `verifySafetyNumberPayload` with version 2 and `idDigest` §11; report disclosure §12 with 12-byte nonce. Exhaustive v3 error test covers every §14 row.
 Touch: `src/fingerprint.ts (new)`, `src/report.ts (new)`, `src/e2ee.ts (new)`, `src/types.ts (new)`, `test/fingerprint.test.ts (new)`, `test/report.test.ts (new)`, `test/errors.exhaustive.test.ts (new)`
 Checks: C6, C8v3, C-VERIFY6
 
-### S7: v3 vectors and reference implementation [todo]
+### S7: v3 vectors and reference implementation [done]
 
 Goal: §19 vectors (positive and the six negatives) under `vectors/v3/`, generated after S1–S6 pass; `scripts/ref/` v3 reproduces each from the spec, ML-KEM via `node:crypto` (keygen from seed, decaps of the vector `kemCt`). `MAX_WIRE_BYTES` worst case recorded in SPEC-2.0 §15.
 Touch: `scripts/vectors.ts (new)`, `scripts/gen-vectors.ts (new)`, `scripts/ref/ref.mjs (new)`, `scripts/ref/check.mjs (new)`, `vectors (new)`, `package.json`, `SPEC.md`, `test/vectors.test.ts (new)`, `test/interop.test.ts (new)`
@@ -108,13 +108,13 @@ Checks: C7, C7b, C-VERIFY7
 
 - Risk: ref and lib share a bug because one author wrote both. Detect: ref is written from the spec text only, never importing `src/`. Fallback: none.
 
-### S8: Cutover: delete 1.x, move v3 into place [todo]
+### S8: Cutover: delete 1.x, move v3 into place [done]
 
 Goal: `git mv src/v3/* src/`, `test/v3/* test/`, `vectors/v3/* vectors/`; delete every 1.x module, test, vector and script; drop Ed25519/xchacha primitives and dead error codes; exports and `test/api.types.test.ts` list only v3; README quick start rewritten (runs in `test/readme.test.ts`); `check-deps`, stryker, `verify` script paths updated; bench baseline re-recorded.
 Touch: `src`, `test`, `test/errors.codes.test.ts (new)`, `vectors`, `scripts`, `package.json`, `stryker.config.mjs`, `eslint.config.js`, `README.md`, `test/data/bench-baseline.json`, `docs/plans/pq-v3/checks.json`
 Checks: C9, C8, C-VERIFY8
 
-### S9: Docs and version [todo]
+### S9: Docs and version [done]
 
 Goal: SPEC-2.0 merged into `SPEC.md`, `SPEC-2.0.md` deleted; `THREATMODEL.md` rewritten from §18; `SECURITY.md`, `CHANGELOG.md`, `CONTRIBUTING.md` and `docs-site` (regenerated by `npm run docs`) describe only v3; `package.json` version `2.0.0`, keywords updated.
 Touch: `SPEC.md`, `THREATMODEL.md`, `SECURITY.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `README.md`, `docs-site`, `package.json`, `package-lock.json`, `docs/research/reimplementation-prompt.md`, `docs/research/post-quantum.md`, `src`, `test`, `scripts`, `vectors`, `docs/plans/pq-v3/checks.json`
@@ -182,3 +182,13 @@ Checks: C10, C-VERIFY9
 - 2026-12-04: S8 review round 1 (base 5d75944, head 1d97d9d): fix first, 3 Important, 3 Nits, 0 dropped; the validator confirmed the lost-coverage finding. **Correction to the S8 test log above.** Only the bundle cases of `security/parsers` were ported in S2. Its RFC 8785 differential and `__proto__` state-injection probe, the X2 bit-255 cases of `security/keys`, and the UTF-8 and JCS-depth cases of `edges` were deleted with no v3 replacement. **Ported:** all of them, to `test/shared-edges.test.ts`, plus UTF-8 code-point round-trips and `utf8Encode("\ud800")`. Checked: the X2 and depth tests fail with `top > 0xff` and `MAX_DEPTH = 33`. **Nits fixed:** C9 now excludes only `chacha20_poly1305_test.json`, and Done-when says so; the README states the §8 timeout's precondition; `.prettierignore` drops `test/v3/data/`. **Still open:** the full mutation gate on the final head.
 - 2026-12-04: S9 built. SPEC-2.0.md merged into a standalone SPEC.md by a fresh agent and deleted. Every SPEC-2.0 section number is kept; the 1.x encoding rules (old §4.1-§4.8) became §3.2-§3.9, and the rest of 1.x still in force was inlined where SPEC-2.0 deferred to it. Code, test, script and vector citations were remapped to the merged numbering, and the vectors regenerated (descriptions only; ref passes all 16). The agent found one code/spec disagreement: `drbgRng` defaulted to personalisation `e2ee/v2/test`, but the spec says `e2ee/v3/test`. Every caller passed v3, so the default is now v3, with a test. THREATMODEL, SECURITY, CONTRIBUTING and CHANGELOG are rewritten for 2.0; package.json and the lockfile are at 2.0.0 with new keywords and description. The research docs carry a dated note that SPEC-2.0 is now SPEC.md, and C7b greps SPEC.md. Touch widened to the files the citation remap and version bump changed.
 - 2026-12-04 04:38: jig verify S9: C10 pass; C-VERIFY9 pass. checks changed since the last record: C9 (cmd), C7b (cmd)
+- 2026-12-04: S9 review round 1 (base c40af32, head c8581af): ready, 6 Nits and 1 Pre-existing, 0 dropped. The reviewer checked every place SPEC-2.0 had deferred to 1.x against the new SPEC.md, src/ and scripts/ref, and found no lost, altered or invented rule. All fixed: citations the remap got wrong (skip at §7.7 step 4, old §4.1/§4.7 now §3.2/§3.8, three self-referential "SPEC §x = SPEC §x" left by the rename); SPEC §10 step 1 now defines `version`; §14 names `E2EE_ERROR_CODES`, and §15 names `LIMITS`, `SUITE` and `SUITES` (every LIMITS key checked against the table); SECURITY keeps 1.x supported until 2.0.0 is published; THREATMODEL item 13 gets back the sentence that npm trust follows the workflow file, not a branch. Touch lists name SPEC.md now that SPEC-2.0.md is gone. Pre-existing, fixed: the reference `encrypt` checked `state` before `plaintext`, but the library and §3.9 check plaintext first. Naming `E2EE_ERROR_CODES` in §14 broke `test/errors.codes.test.ts`, which collected deleted codes from every backticked code in the section; it now reads them from the "These codes no longer exist" sentence only. While recording, a loop mistakenly marked the S8 finding "mutation gate isn't shown passing" (bdbcd883) as fixed before the gate ran. It is fixed only once a line below shows the gate passing.
+- 2026-12-04 04:59: jig verify S3: C3 pass; C-VERIFY3 pass
+- 2026-12-04 04:59: jig verify S4: C4 pass; C4b pass; C-VERIFY4 pass
+- 2026-12-04 05:00: jig verify S5: C5 pass; C5e pass; C-VERIFY5 pass
+- 2026-12-04 05:00: jig verify S6: C6 pass; C8v3 pass; C-VERIFY6 pass
+- 2026-12-04 05:01: jig verify S7: C7 pass; C7b pass; C-VERIFY7 pass
+- 2026-12-04 05:01: jig verify S8: C8 pass; C9 pass; C-VERIFY8 pass
+- 2026-12-04 05:01: jig verify S9: C10 pass; C-VERIFY9 pass
+- 2026-12-04: Mutation gate on c8581af (the final src; later commits change only comments and scripts/ref): `mutation-gate: overall 94.45% (1531/1621)`, every file ≥ 85% (lowest: src/parse.ts 85.48%, src/report.ts 87.93%, src/fingerprint.ts 88.89%). This closes S3-S9, and the S8 finding bdbcd883 is now genuinely fixed. jig verify passed S3-S9 on tree edc7520 with the machine idle, wall-clock benches included.
+- 2026-12-04: S3-S9 done; plan shipped. 2.0.0 is built and verified on feat/2.0-pq and not published to npm. The bench baseline (test/data/bench-baseline.json) is the S4 recording, made on an Apple M4 Pro; the v3 code it measures is unchanged since, so it was not re-recorded in S8. Next: the BRNR app in ../brnr, in its own session.

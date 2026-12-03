@@ -130,7 +130,7 @@ function storeSkipped(
   g.keys.push([n, enc(mk), now.iso]);
 }
 
-/** skip(S, until) (SPEC §7.6). */
+/** skip(S, until) (SPEC §7.7 step 4). */
 function skip(s: State, until: number, now: Clock): void {
   if (until - s.nr > LIMITS.MAX_SKIP)
     fail("E2EE_SKIP_TOO_LARGE", "skip over MAX_SKIP");

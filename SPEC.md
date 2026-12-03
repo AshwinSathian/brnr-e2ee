@@ -484,7 +484,7 @@ interface KeyStore {
 
 `withSession(e2ee, store, conversationId, fn)` validates `conversationId`, then that `fn` is a function, then that `store` has every `KeyStore` method, each else `E2EE_INVALID_INPUT`, before taking the lock. It then runs inside `withLock`:
 
-1. Load the session, and parse it if present.
+1. Load the session; `version = loaded?.version ?? null`; parse it if present.
 2. **Flush from an earlier crash:** if the state has `pendingPrekeyDelete`, call `deletePrekey`, then continue with an in-memory copy without it, and note that a flush happened.
 3. `out = await fn(state)`. `out` is `{ state: SessionStateV3 | null, result }`.
 4. If `out.state` is non-null, or a flush happened:
@@ -603,9 +603,11 @@ These codes no longer exist and are never raised: `E2EE_BUNDLE_SIGNATURE_INVALID
 
 `details` never contains key material. Callers MUST NOT send codes or their timing to the server: several codes reveal local state.
 
-`isE2eeError(x)` is true for an `E2eeError` of this build, and for any object whose `name` is `"E2eeError"` and whose `code` is one of the codes in the table, so errors from the other build of the package (ESM and CJS are separate classes) are recognised. It never throws.
+`isE2eeError(x)` is true for an `E2eeError` of this build, and for any object whose `name` is `"E2eeError"` and whose `code` is in `E2EE_ERROR_CODES`, the exported list of the table's codes in table order, so errors from the other build of the package (ESM and CJS are separate classes) are recognised. It never throws.
 
 ## 15. Limits
+
+The library exports these values as the frozen object `LIMITS`. It also exports `SUITE`, the suite id `x25519-mlkem1024-chacha20poly1305-sha256-v3`, and `SUITES`, the list `[SUITE]`.
 
 | Limit                       | Value                                                                                                                                                                                                |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

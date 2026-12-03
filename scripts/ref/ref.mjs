@@ -1,4 +1,4 @@
-// Independent reference implementation of protocol v3, written from SPEC.md and SPEC.md (1.x) only.
+// Independent reference implementation of protocol v3, written from SPEC.md only.
 // Dev-only, never shipped. node:crypto only: X25519, HKDF/HMAC/SHA-2/SHA-3, ChaCha20-Poly1305 and
 // ML-KEM-1024 (OpenSSL 3.5). node:crypto takes no caller randomness for encapsulation, so
 // `initiateSession` takes an `encaps(kemEk, m)` callback (SPEC §19 "Open").
@@ -904,8 +904,8 @@ const adMatches = (ad, S, sender, recipient) => {
 };
 export function encrypt({ state, plaintext, ad }, { rng, now }) {
   const t = readClock(now);
-  const S = structuredClone(parseState(state));
   if (!(plaintext instanceof Uint8Array)) fail(IN, "plaintext");
+  const S = structuredClone(parseState(state));
   if (plaintext.length > MAX_PLAINTEXT_BYTES) fail("E2EE_PLAINTEXT_TOO_LARGE");
   if (!isPlain(ad) || !adMatches(ad, S, S.selfDeviceId, S.peerDeviceId))
     fail("E2EE_AD_MISMATCH");
@@ -925,7 +925,7 @@ export function encrypt({ state, plaintext, ad }, { rng, now }) {
   return { state: S, message: m, trace: { mk, adHash: ah, messageKey: key } };
 }
 
-// ── decrypt (SPEC §7.7, SPEC §7.6 step 5) ────────────────────────────────
+// ── decrypt (SPEC §7.7, step 4) ──────────────────────────────────────
 export function decrypt({ state, message, expectedAd }, { rng, now }) {
   const t = readClock(now);
   const iso = new Date(t).toISOString();
