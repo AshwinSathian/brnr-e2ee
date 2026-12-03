@@ -1,4 +1,4 @@
-// ML-KEM-1024 conformance of the pinned @noble/post-quantum through src/primitives.ts (SPEC-2.0 §19):
+// ML-KEM-1024 conformance of the pinned @noble/post-quantum through src/primitives.ts (SPEC §19):
 // NIST ACVP, Wycheproof, C2SP CCTV, and a differential check against node:crypto (OpenSSL 3.5).
 import { gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";

@@ -1,8 +1,44 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow SemVer. Any wire-format or label change is a new suite id ([SPEC §18](SPEC.md#18-versioning)).
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow SemVer. Any wire-format or label change is a new suite id and a new major version ([SPEC §17](SPEC.md#17-versioning)).
 
 ## [Unreleased]
+
+## [2.0.0] - Unreleased
+
+A new protocol, built for post-quantum confidentiality. 2.0 reads no 1.x key, state, bundle or message: apps start new conversations. **No independent security audit**, and `@noble/post-quantum` hasn't had one either. Not yet published to npm.
+
+### Breaking
+
+- One suite, `x25519-mlkem1024-chacha20poly1305-sha256-v3`, with wire and state structs at `v: 3`. Suites v1 and v2 are removed.
+- Bundles are no longer signed. The creator of a conversation makes an invite with `createInvite` (a SHA-256 commitment `c` to its bundle and a secret `psk`) and hands it to the joiner outside the server; `initiateSession` takes `commitment` and `psk` and checks the bundle against `c` (SPEC §5.3, §6.3).
+- One session per conversation, for its whole life. Only the joiner founds it, the creator accepts one founding handshake, and a lost session ends the conversation (SPEC §8).
+- The API is smaller: `generateIdentity`, `generatePrekey({ conversationId, prekeyId })`, `buildBundle`, `parseBundle`, `createInvite`, `verifyBundle`, `initiateSession`, `acceptSession({ ..., lookupPrekey })`, `encrypt`, `decrypt`, `inspectSession`, `parseMessage`, `safetyNumber`, `verifySafetyNumberPayload`, `buildReportDisclosure`, `verifyReportDisclosureItem`, `parseState`, `serializeState` and `canonicalJson`. The `KeyStore` is keyed by conversation and holds prekeys instead of SPKs and OTPs; `withSession` takes `(e2ee, store, conversationId, fn)`.
+- 16 error codes. `E2EE_BUNDLE_SIGNATURE_INVALID`, `E2EE_DEVICE_LIST_INVALID`, `E2EE_SPK_UNKNOWN`, `E2EE_OTP_UNKNOWN` and `E2EE_SESSION_CONFLICT` are gone (SPEC §14).
+
+### Added
+
+- A hybrid handshake: three X25519 exchanges and an ML-KEM-1024 encapsulation, plus the invite's `psk`, which is checked through `pskTag` before any ML-KEM operation (SPEC §6). Why 1024 and not 768: SPEC §3.1.
+- ChaCha20-Poly1305 (IETF) with a random 12-byte nonce in the Double Ratchet (SPEC §7.4).
+- Safety numbers v2, computed from the session and covering the founding handshake (SPEC §11).
+- `@noble/post-quantum` 0.7.1 as a runtime dependency, pinned.
+- ML-KEM conformance tests (NIST ACVP, Wycheproof, C2SP CCTV) and a differential test against `node:crypto`. The reference implementation in `scripts/ref/` uses `node:crypto` for ML-KEM too, and an interop test runs it against the library in both roles.
+- 16 vector files for v3 (SPEC §19).
+
+### Removed
+
+- Ed25519, account identities, signed device keys, signed device lists and the device-link ceremony.
+- One-time prekeys and the per-SPK handshake replay set.
+- Several sessions per conversation: `sid`, retirement, eviction, recovery and refresh (`RecoveryTrackerV1` and its functions), and `handshakeDigest`.
+- XChaCha20-Poly1305, and every 1.x vector.
+
+### Specification changes made during implementation
+
+- A prekey belongs to one conversation: `generatePrekey` records `conversationId`, and `acceptSession` treats a prekey of another conversation as unknown. The security review found that one invite's `psk` could otherwise found a session in a second conversation.
+- Wire text is capped at `MAX_WIRE_BYTES` before `JSON.parse`.
+- Safety numbers hash the founding handshake into the initiator's half.
+- An error on an incoming message drops that message; only local events end a conversation (SPEC §8).
+- When the header's `pn` is more than `MAX_SKIP` past the receiving chain, the old chain is abandoned instead of failing the message (SPEC §7.7 step 4).
 
 ## [1.1.0] - 2026-11-02
 

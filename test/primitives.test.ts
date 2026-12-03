@@ -1,4 +1,4 @@
-// SPEC-2.0 §3 primitive bindings: ChaCha20-Poly1305 (IETF), the ML-KEM-1024 wrapper, input copies and op counts.
+// SPEC §3 primitive bindings: ChaCha20-Poly1305 (IETF), the ML-KEM-1024 wrapper, input copies and op counts.
 import { describe, expect, it } from "vitest";
 import { ml_kem512, ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import * as p from "../src/primitives.js";

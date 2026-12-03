@@ -1,4 +1,4 @@
-// SPEC-2.0 §5.1-§5.2: identities, prekeys and bundles. Ports the 1.x key tests that still apply:
+// SPEC §5.1-§5.2: identities, prekeys and bundles. Ports the 1.x key tests that still apply:
 // draw order and sizes, key derivation, strict bundle parsing, parameter order. Ed25519, signed prekeys,
 // one-time prekeys and bundle signatures are gone with their features.
 import { describe, expect, it } from "vitest";
@@ -70,7 +70,7 @@ describe("generatePrekey", () => {
       prekeyId: LIMITS.MAX_INT,
     });
     expect(Object.keys(p)).not.toContain("kemEk");
-    expect(JSON.stringify(p).length).toBeLessThanOrEqual(469); // SPEC-2.0 §5.1
+    expect(JSON.stringify(p).length).toBeLessThanOrEqual(469); // SPEC §5.1
   });
 
   it("prekeyId must be an integer in [1, 2^31−1] → else E2EE_INVALID_INPUT, no draws", () => {
@@ -103,7 +103,7 @@ describe("generatePrekey", () => {
     }
   });
 
-  it("reads the clock once, before validating prekeyId (SPEC 1.x §4.8)", () => {
+  it("reads the clock once, before validating prekeyId (SPEC §3.9)", () => {
     let calls = 0;
     const clock = testClock();
     const { e } = makeE2ee("pk-clock", {

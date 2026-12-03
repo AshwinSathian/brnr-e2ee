@@ -1,4 +1,4 @@
-// RFC 8785 restricted to objects, arrays, strings and integers in [0, 2^31−1] (SPEC §4.6).
+// RFC 8785 restricted to objects, arrays, strings and integers in [0, 2^31−1] (SPEC §3.7).
 import { MAX_INT, utf8, utf8Encode } from "./codec.js";
 import { E2eeError, fail } from "./errors.js";
 
@@ -53,7 +53,7 @@ export function canonicalJson(value: unknown): string {
   } catch (e) {
     // Stryker disable next-line ConditionalExpression: every inner failure is E2EE_INVALID_INPUT too, so rethrowing or wrapping it is the same
     if (e instanceof E2eeError) throw e;
-    // A getter or Proxy trap threw while being read (SPEC §4.8).
+    // A getter or Proxy trap threw while being read (SPEC §3.9).
     return fail("E2EE_INVALID_INPUT", "JCS: input could not be read");
   }
 }

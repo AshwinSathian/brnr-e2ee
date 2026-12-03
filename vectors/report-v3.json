@@ -1,5 +1,5 @@
 {
- "description": "Report disclosure v3 (SPEC-2.0 §12, SPEC 1.x §14): the reporter discloses the message and its mk'; a verifier opens it with aad = JCS({v, suite, ad, header, handshake?}) and compares the plaintext.",
+ "description": "Report disclosure v3 (SPEC §12): the reporter discloses the message and its mk'; a verifier opens it with aad = JCS({v, suite, ad, header, handshake?}) and compares the plaintext.",
  "generator": "scripts/gen-vectors.ts",
  "suite": "x25519-mlkem1024-chacha20poly1305-sha256-v3",
  "conversationId": "conv-v3",

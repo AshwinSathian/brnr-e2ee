@@ -1,5 +1,5 @@
 {
- "description": "The libsignal displayable-fingerprint chain (SPEC 1.x §12, used by SPEC-2.0 §11), fed the 33-byte serialized keys of the libsignal test.",
+ "description": "The libsignal displayable-fingerprint chain (SPEC §11), fed the 33-byte serialized keys of the libsignal test.",
  "source": "libsignal rust/protocol/src/fingerprint.rs tests (test values only; AGPL code not copied), commit b2a5c30f3245c1bcad04b27b1e752a38321c793d, fetched 2026-10-22",
  "iterations": 5200,
  "libsignal": {

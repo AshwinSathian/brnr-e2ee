@@ -1,5 +1,5 @@
 {
- "description": "pad/unpad (SPEC-2.0 §7.5 = SPEC 1.x §7.5): bucket edges; 8193 → E2EE_PLAINTEXT_TOO_LARGE; bad padding → E2EE_INVALID_PADDING",
+ "description": "pad/unpad (SPEC §7.5 = SPEC §7.5): bucket edges; 8193 → E2EE_PLAINTEXT_TOO_LARGE; bad padding → E2EE_INVALID_PADDING",
  "buckets": [
   64,
   128,

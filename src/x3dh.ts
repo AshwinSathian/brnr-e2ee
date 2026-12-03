@@ -1,4 +1,4 @@
-// Hybrid PQXDH handshake (SPEC-2.0 §6): initiateSession, acceptSession, and the message parser.
+// Hybrid PQXDH handshake (SPEC §6): initiateSession, acceptSession, and the message parser.
 import {
   b64uDecode,
   b64uEncode,
@@ -44,14 +44,14 @@ const ZERO32 = new Uint8Array(32);
 
 const enc = b64uEncode;
 
-/** SPEC 1.x §4.7 parse of MessageV3, plus MAX_WIRE_BYTES. */
+/** SPEC §3.8 parse of MessageV3, plus MAX_WIRE_BYTES. */
 export function parseMessage(input: unknown): MessageV3 {
   const m = parseStrict(messageSchema, fromWireText(input), "wire", {
     v: 3,
     nested: (o) => [[o["handshake"], 3]],
     suites: { of: (o) => [o["suite"]], known: SUITES },
   }) as MessageV3;
-  // Unreachable: the largest valid message is 13,926 bytes (SPEC-2.0 §15, wire-size-v3.json). Kept because §4.7 requires it.
+  // Unreachable: the largest valid message is 13,926 bytes (SPEC §15, wire-size-v3.json). Kept because §4.7 requires it.
   // Stryker disable all: unreachable, see above
   if (jcs(m).length > LIMITS.MAX_WIRE_BYTES)
     fail("E2EE_INVALID_INPUT", "message over MAX_WIRE_BYTES");
@@ -130,7 +130,7 @@ export function initiateSession(ctx: Ctx, params: unknown): SessionState {
   ] as const);
   checkConversationId(p.conversationId);
   const self = parseIdentity(p.self);
-  // Plain parameters in signature order (SPEC 1.x §4.8); the wire bundle is parsed in step 1.
+  // Plain parameters in signature order (SPEC §3.9); the wire bundle is parsed in step 1.
   const c = b64uDecode(p.commitment, LEN.commitment);
   if (c === null) return fail("E2EE_INVALID_INPUT", "invalid commitment");
   const psk = b64uDecode(p.psk, LEN.psk);
@@ -250,7 +250,7 @@ export function acceptSession(ctx: Ctx, params: unknown): SessionState {
   )
     fail("E2EE_INVALID_STATE", "lookupPrekey returned a mismatched key");
   // A prekey founds only its own conversation: without this, any invite holder could found any other
-  // unfounded conversation of this device with their psk (SPEC-2.0 §5.1).
+  // unfounded conversation of this device with their psk (SPEC §5.1).
   if (prekey.conversationId !== p.conversationId)
     fail("E2EE_PREKEY_UNKNOWN", "no such prekey for this conversation");
   // 5. No ML-KEM work before this check.

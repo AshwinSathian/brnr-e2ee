@@ -1,9 +1,9 @@
-// Public v3 types (SPEC-2.0 §5). B64u strings are base64url without padding.
+// Public v3 types (SPEC §5). B64u strings are base64url without padding.
 import type { SuiteId } from "./constants.js";
 
 export type B64u = string;
 
-/** What each RNG draw is for (SPEC-2.0 §13); test RNGs check it. */
+/** What each RNG draw is for (SPEC §13); test RNGs check it. */
 export type RngPurpose =
   "health" | "seed" | "ek" | "dhs" | "nonce" | "kem-seed" | "psk" | "encaps";
 
@@ -16,14 +16,14 @@ export interface E2eeOptions {
   now?: () => Date;
   /**
    * Accept a test RNG from `brnr-e2ee/testing` (deterministic, never secret). Without it,
-   * createE2ee refuses one with E2EE_RNG_UNAVAILABLE (SPEC 1.x §15). Tests and vector generation only.
+   * createE2ee refuses one with E2EE_RNG_UNAVAILABLE (SPEC §13). Tests and vector generation only.
    */
   dangerouslyAllowTestRng?: boolean;
 }
-/** ISO 8601 UTC with milliseconds, SPEC 1.x §4.5. */
+/** ISO 8601 UTC with milliseconds, SPEC §3.6. */
 export type Timestamp = string;
 
-/** X25519 device identity (SPEC-2.0 §5.1). Secret. */
+/** X25519 device identity (SPEC §5.1). Secret. */
 export interface DeviceIdentity {
   v: 3;
   deviceId: string;
@@ -31,10 +31,10 @@ export interface DeviceIdentity {
   boxSk: B64u;
 }
 
-/** A per-conversation prekey (SPEC-2.0 §5.1). Secret; holds the ML-KEM seed, never the expanded key. */
+/** A per-conversation prekey (SPEC §5.1). Secret; holds the ML-KEM seed, never the expanded key. */
 export interface Prekey {
   v: 3;
-  /** The one conversation this prekey may found (SPEC-2.0 §5.1). */
+  /** The one conversation this prekey may found (SPEC §5.1). */
   conversationId: string;
   prekeyId: number;
   pk: B64u;
@@ -44,7 +44,7 @@ export interface Prekey {
   createdAt: Timestamp;
 }
 
-/** The responder's published bundle (SPEC-2.0 §5.2). Authenticated only by an invite commitment. */
+/** The responder's published bundle (SPEC §5.2). Authenticated only by an invite commitment. */
 export interface Bundle {
   v: 3;
   suite: SuiteId;
@@ -55,13 +55,13 @@ export interface Bundle {
   kemEk: B64u;
 }
 
-/** What the responder hands the initiator outside the server (SPEC-2.0 §5.3). A bearer secret. */
+/** What the responder hands the initiator outside the server (SPEC §5.3). A bearer secret. */
 export interface Invite {
   commitment: B64u;
   psk: B64u;
 }
 
-/** The founding handshake (SPEC-2.0 §6.1). */
+/** The founding handshake (SPEC §6.1). */
 export interface Handshake {
   v: 3;
   initiatorBoxPk: B64u;
@@ -83,7 +83,7 @@ export interface AssociatedData {
   recipientDeviceId: string;
 }
 
-/** A message on the wire (SPEC-2.0 §7.3). */
+/** A message on the wire (SPEC §7.3). */
 export interface MessageV3 {
   v: 3;
   suite: SuiteId;
@@ -94,7 +94,7 @@ export interface MessageV3 {
   handshake?: Handshake;
 }
 
-/** SPEC-2.0 §9.4: what the app may read from a state. No key material. */
+/** SPEC §9.4: what the app may read from a state. No key material. */
 export interface SessionInfo {
   suite: SuiteId;
   role: "initiator" | "responder";
@@ -113,7 +113,7 @@ export interface DecryptResult {
   messageKey: Uint8Array;
 }
 
-/** Opaque session state (SPEC-2.0 §9). Persist only through serializeState. */
+/** Opaque session state (SPEC §9). Persist only through serializeState. */
 export type SessionState = { readonly v: 3; readonly [k: string]: unknown };
 
 export interface E2ee {
@@ -172,7 +172,7 @@ export interface E2ee {
   serializeState(state: SessionState): string;
 }
 
-// ── Safety numbers and reports (SPEC-2.0 §11, §12) ──────────────────────────
+// ── Safety numbers and reports (SPEC §11, §12) ──────────────────────────
 
 export interface SafetyNumber {
   digits: string;
@@ -191,7 +191,7 @@ export interface ReportDisclosure {
   }>;
 }
 
-// ── Storage (SPEC-2.0 §10) ──────────────────────────────────────────────────
+// ── Storage (SPEC §10) ──────────────────────────────────────────────────
 
 export interface StoredSession {
   serialized: string;

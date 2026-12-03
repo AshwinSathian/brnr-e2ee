@@ -1,9 +1,9 @@
-// SPEC-2.0 §0, §4.1, §15: the suite, fixed lengths and limits, pinned to their specified values.
+// SPEC §0, §4.1, §15: the suite, fixed lengths and limits, pinned to their specified values.
 // Changing a wire limit is a new suite.
 import { expect, it } from "vitest";
 import { LEN, LIMITS, SUITE, SUITES } from "../src/constants.js";
 
-it("LIMITS match SPEC-2.0 §15", () => {
+it("LIMITS match SPEC §15", () => {
   const H = 60 * 60 * 1000;
   expect({ ...LIMITS, PADDING_BUCKETS: [...LIMITS.PADDING_BUCKETS] }).toEqual({
     MAX_PLAINTEXT_BYTES: 8192,
@@ -22,7 +22,7 @@ it("LIMITS match SPEC-2.0 §15", () => {
   });
 });
 
-it("lengths match SPEC-2.0 §4.1, and the one suite is §0's", () => {
+it("lengths match SPEC §3.2, and the one suite is §0's", () => {
   expect({ ...LEN }).toEqual({
     key: 32,
     kemEk: 1568,

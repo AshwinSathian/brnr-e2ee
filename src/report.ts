@@ -1,4 +1,4 @@
-// Report disclosure (SPEC-2.0 §12: SPEC 1.x §14 with MessageV3).
+// Report disclosure (SPEC §12, with MessageV3).
 import {
   b64uDecode,
   b64uEncode,
@@ -19,7 +19,7 @@ export function buildReportDisclosure(items: unknown): ReportDisclosure {
   try {
     if (Array.isArray(items)) list = Array.from(items as unknown[]);
   } catch {
-    // A Proxy that throws while being read counts as no items (SPEC 1.x §4.8).
+    // A Proxy that throws while being read counts as no items (SPEC §3.9).
   }
   if (list.length < 1)
     return fail("E2EE_INVALID_INPUT", "at least one item is required");

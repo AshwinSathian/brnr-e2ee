@@ -1,5 +1,5 @@
 {
- "description": "Linear Double Ratchet (SPEC-2.0 §7): alternating turns, one DH ratchet per turn, then two in one chain.",
+ "description": "Linear Double Ratchet (SPEC §7): alternating turns, one DH ratchet per turn, then two in one chain.",
  "generator": "scripts/gen-vectors.ts",
  "suite": "x25519-mlkem1024-chacha20poly1305-sha256-v3",
  "conversationId": "conv-v3",

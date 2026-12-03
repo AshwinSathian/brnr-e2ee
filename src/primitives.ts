@@ -10,7 +10,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { fail } from "./errors.js";
 
-/** Counted-operation budget units (SPEC §17, SPEC-2.0 §15). Read by the benchmark only. */
+/** Counted-operation budget units (SPEC §15). Read by the benchmark only. */
 export const ops = {
   kdfCk: 0,
   hkdf: 0,
@@ -21,7 +21,7 @@ export const ops = {
   kemDecaps: 0,
 };
 
-/** SPEC-2.0 §3: every array handed to noble is a fresh copy (noble-post-quantum #58). */
+/** SPEC §3: every array handed to noble is a fresh copy (noble-post-quantum #58). */
 const cp = (b: Uint8Array): Uint8Array => new Uint8Array(b);
 
 export const sha256 = (m: Uint8Array): Uint8Array => nobleSha256(cp(m));
@@ -39,13 +39,13 @@ export function hkdfSha256(
   return hkdf(nobleSha256, cp(ikm), cp(salt), cp(info), length);
 }
 
-/** `count = false` for input validation, which the SPEC §17 budget excludes. */
+/** `count = false` for input validation, which the SPEC §15 budget excludes. */
 export function x25519PublicKey(sk: Uint8Array, count = true): Uint8Array {
   if (count) ops.x25519++;
   return x25519.getPublicKey(cp(sk));
 }
 
-/** X25519 with the SPEC §4.2 check: a low-order peer key or an all-zero result → E2EE_INVALID_KEY. */
+/** X25519 with the SPEC §3.3 check: a low-order peer key or an all-zero result → E2EE_INVALID_KEY. */
 export function x25519Dh(sk: Uint8Array, pk: Uint8Array): Uint8Array {
   ops.x25519++;
   let out: Uint8Array;
@@ -56,7 +56,7 @@ export function x25519Dh(sk: Uint8Array, pk: Uint8Array): Uint8Array {
     return fail("E2EE_INVALID_KEY", "X25519 result is all zero");
   }
   // Unreachable with noble 2.4.0, which rejects low-order inputs before the ladder (above).
-  // Kept as the SPEC §4.2 all-zero check in case that behaviour changes.
+  // Kept as the SPEC §3.3 all-zero check in case that behaviour changes.
   // Stryker disable all: unreachable, see above
   let acc = 0;
   for (const b of out) acc |= b;
@@ -65,7 +65,7 @@ export function x25519Dh(sk: Uint8Array, pk: Uint8Array): Uint8Array {
   return out;
 }
 
-/** ChaCha20-Poly1305, RFC 8439 (SPEC-2.0 §7.3). The caller supplies a 12-byte nonce. */
+/** ChaCha20-Poly1305, RFC 8439 (SPEC §7.3). The caller supplies a 12-byte nonce. */
 export function chachaSeal(
   key: Uint8Array,
   nonce: Uint8Array,
@@ -140,7 +140,7 @@ export function kemEncaps(
 
 /**
  * ML-KEM-1024 Decaps_internal. A wrong ciphertext of the right length never fails: it gives the
- * implicit-rejection key (SPEC-2.0 §3). A ciphertext of the wrong length → E2EE_INVALID_INPUT (§4.1),
+ * implicit-rejection key (SPEC §3). A ciphertext of the wrong length → E2EE_INVALID_INPUT (§4.1),
  * and a `dk` that fails the FIPS 203 §7.3 check → E2EE_INVALID_STATE; callers derive `dk` from a
  * validated seed, so the second cannot happen without a bug.
  */

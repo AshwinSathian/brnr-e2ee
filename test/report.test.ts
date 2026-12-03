@@ -1,4 +1,4 @@
-// SPEC-2.0 §12 (SPEC 1.x §14 with MessageV3, a 12-byte nonce and v: 3). Ported from 1.x
+// SPEC §12 (SPEC §12 with MessageV3, a 12-byte nonce and v: 3). Ported from 1.x
 // test/unit/report.test.ts.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
@@ -100,7 +100,7 @@ describe("report disclosure (§12)", () => {
   });
 });
 
-describe("verifyReportDisclosureItem on hostile input (SPEC-2.0 §3 boolean verifiers)", () => {
+describe("verifyReportDisclosureItem on hostile input (SPEC §3 boolean verifiers)", () => {
   it("returns false and never throws: arbitrary values, throwing getters and Proxies", () => {
     const { b, m, r } = delivered();
     const item = b.e.buildReportDisclosure([

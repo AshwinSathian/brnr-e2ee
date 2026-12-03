@@ -1,4 +1,4 @@
-// SPEC-2.0 §6.2: unknown-key-share and substitution. A party who changes who or what the handshake is
+// SPEC §6.2: unknown-key-share and substitution. A party who changes who or what the handshake is
 // about either fails a check or ends up with a key the honest peer does not have.
 import { describe, expect, it } from "vitest";
 import { b64uDecode, b64uEncode } from "../src/codec.js";

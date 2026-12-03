@@ -1,4 +1,4 @@
-// Invite commitment and psk (SPEC-2.0 §5.3).
+// Invite commitment and psk (SPEC §5.3).
 import {
   b64uDecode,
   b64uEncode,
@@ -36,7 +36,7 @@ export const inviteCommitment = (
   );
 
 /**
- * SPEC-2.0 §5.3. The bundle must have been built from the prekey: equal prekeyId, prekeyPk and kemEk
+ * SPEC §5.3. The bundle must have been built from the prekey: equal prekeyId, prekeyPk and kemEk
  * (the last costs one ML-KEM keygen, and only runs when the first two match).
  */
 export function createInvite(params: unknown): Invite {
@@ -59,7 +59,7 @@ export function createInvite(params: unknown): Invite {
   };
 }
 
-/** SPEC-2.0 §5.3: true iff the bundle parses and its commitment equals `commitment` (constant time). Never throws. */
+/** SPEC §5.3: true iff the bundle parses and its commitment equals `commitment` (constant time). Never throws. */
 export function verifyBundle(params: unknown): boolean {
   try {
     const p = readParams(params, [

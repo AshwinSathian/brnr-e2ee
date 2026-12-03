@@ -1,4 +1,4 @@
-// Identities, prekeys and bundles (SPEC-2.0 §5.1, §5.2).
+// Identities, prekeys and bundles (SPEC §5.1, §5.2).
 import {
   b64uDecode,
   b64uEncode,
@@ -33,7 +33,7 @@ export function fromWireText(x: unknown): unknown {
   return fromJsonText(x, "E2EE_INVALID_INPUT");
 }
 
-/** SPEC-2.0 §5.2: strict parse, then the FIPS 203 §7.2 check on kemEk → E2EE_INVALID_KEY. */
+/** SPEC §5.2: strict parse, then the FIPS 203 §7.2 check on kemEk → E2EE_INVALID_KEY. */
 export function parseBundle(x: unknown): Bundle {
   const b = parseStrict(bundleSchema, fromWireText(x), "wire", {
     v: 3,
@@ -55,7 +55,7 @@ export function generateIdentity(ctx: Ctx, deviceId: string): DeviceIdentity {
   };
 }
 
-/** SPEC-2.0 §5.1 and §13: draws seed 32, kem-seed 64, psk 32. */
+/** SPEC §5.1 and §13: draws seed 32, kem-seed 64, psk 32. */
 export function generatePrekey(ctx: Ctx, params: unknown): Prekey {
   const now = ctx.clock();
   const { conversationId, prekeyId } = readParams(params, [

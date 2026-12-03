@@ -1,4 +1,4 @@
-// encrypt and decrypt on the single v3 session (SPEC-2.0 §7.6, §7.7).
+// encrypt and decrypt on the single v3 session (SPEC §7.6, §7.7).
 import { b64uDecode, b64uEncode, compareBytes, copyBytes } from "./codec.js";
 import type { Clock, Ctx } from "./context.js";
 import { fail } from "./errors.js";
@@ -130,7 +130,7 @@ function storeSkipped(
   g.keys.push([n, enc(mk), now.iso]);
 }
 
-/** skip(S, until) (SPEC 1.x §7.6). */
+/** skip(S, until) (SPEC §7.6). */
 function skip(s: State, until: number, now: Clock): void {
   if (until - s.nr > LIMITS.MAX_SKIP)
     fail("E2EE_SKIP_TOO_LARGE", "skip over MAX_SKIP");

@@ -1,4 +1,4 @@
-// v3 Double Ratchet KDFs, message key and AAD (SPEC-2.0 §7.1, §7.3).
+// v3 Double Ratchet KDFs, message key and AAD (SPEC §7.1, §7.3).
 import { b64uDecode, concat, u32be, utf8 } from "./codec.js";
 import { fail } from "./errors.js";
 import { jcs } from "./jcs.js";
@@ -53,7 +53,7 @@ export const aadOf = (m: {
     ...(m.handshake === undefined ? {} : { handshake: m.handshake }),
   });
 
-// KDF_CK and padding are SPEC 1.x §7.1 and §7.5, unchanged.
+// KDF_CK and padding are SPEC §7.1 and §7.5, unchanged.
 const ONE = Uint8Array.of(1);
 const TWO = Uint8Array.of(2);
 

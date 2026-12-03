@@ -1,4 +1,4 @@
-// SPEC-2.0 §7.6-§7.7, §8, §9.3-§9.4: encrypt and decrypt on the single v3 session.
+// SPEC §7.6-§7.7, §8, §9.3-§9.4: encrypt and decrypt on the single v3 session.
 import { describe, expect, it } from "vitest";
 import { b64uDecode, b64uEncode, concat, utf8 } from "../src/codec.js";
 import { jcs } from "../src/jcs.js";

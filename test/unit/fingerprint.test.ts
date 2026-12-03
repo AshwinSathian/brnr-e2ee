@@ -1,4 +1,4 @@
-// SPEC-2.0 §11 keeps the 1.x chain. Test values from libsignal rust/protocol/src/fingerprint.rs tests (commit
+// SPEC §11 keeps the 1.x chain. Test values from libsignal rust/protocol/src/fingerprint.rs tests (commit
 // b2a5c30f3245c1bcad04b27b1e752a38321c793d, fetched 2026-10-22). Values only; no code copied.
 import { describe, expect, it } from "vitest";
 import { digits30, fingerprintChain } from "../../src/testing.js";

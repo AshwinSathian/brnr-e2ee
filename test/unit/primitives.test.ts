@@ -102,7 +102,7 @@ describe("Wycheproof (Apache-2.0 test data)", () => {
         n++;
         const run = () => p.x25519Dh(hex(t.private), hex(t.public));
         if (/^0+$/.test(t.shared)) {
-          // Low-order public keys: SPEC §4.2 rejects them.
+          // Low-order public keys: SPEC §3.3 rejects them.
           expect(run).toThrow(E2eeError);
         } else {
           expect(t.result).not.toBe("invalid");

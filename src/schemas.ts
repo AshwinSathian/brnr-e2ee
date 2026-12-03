@@ -1,4 +1,4 @@
-// v3 structs (SPEC-2.0 §5), strict schemas over the shared parse rules.
+// v3 structs (SPEC §5), strict schemas over the shared parse rules.
 import { z } from "zod";
 import { b64uDecode, MAX_INT } from "./codec.js";
 import { b64, id, int, stamp, xpk } from "./parse.js";
@@ -32,7 +32,7 @@ export const bundleSchema = z.strictObject({
   kemEk: b64(LEN.kemEk),
 });
 
-// ── Handshake and message (SPEC-2.0 §6.1, §7.3), wire ───────────────────────
+// ── Handshake and message (SPEC §6.1, §7.3), wire ───────────────────────
 
 export const handshakeSchema = z.strictObject({
   v: z.literal(3),
@@ -55,7 +55,7 @@ export const headerSchema = z.strictObject({
   n: int(0, MAX_INT - 1),
 });
 
-/** Base64url lengths of B + 16 bytes for each bucket B (SPEC 1.x §7.5 wire check, on the string). */
+/** Base64url lengths of B + 16 bytes for each bucket B (SPEC §7.5 wire check, on the string). */
 const CT_LENGTHS = LIMITS.PADDING_BUCKETS.map((b) =>
   Math.ceil(((b + 16) * 4) / 3),
 );
@@ -76,7 +76,7 @@ export const messageSchema = z.strictObject({
   handshake: handshakeSchema.exactOptional(),
 });
 
-// ── Session state (SPEC-2.0 §9.1), state ────────────────────────────────────
+// ── Session state (SPEC §9.1), state ────────────────────────────────────
 
 const key = b64(LEN.key);
 

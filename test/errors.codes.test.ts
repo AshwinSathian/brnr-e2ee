@@ -1,13 +1,10 @@
 // C8: E2EE_ERROR_CODES is exactly the §14 table of the spec, and the codes 2.0 deleted are gone.
 // The table is read from the spec itself, so the code list and the spec can't drift apart.
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { E2EE_ERROR_CODES, isE2eeError } from "../src/index.js";
 
-const specPath = ["../SPEC-2.0.md", "../SPEC.md"]
-  .map((p) => new URL(p, import.meta.url))
-  .find((u) => existsSync(u))!;
-const spec = readFileSync(specPath, "utf8");
+const spec = readFileSync(new URL("../SPEC.md", import.meta.url), "utf8");
 const section = spec.slice(
   spec.indexOf("## 14. Errors"),
   spec.indexOf("## 15. "),

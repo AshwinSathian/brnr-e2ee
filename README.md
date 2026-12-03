@@ -29,12 +29,12 @@ I wrote it for two of my apps, BRNR and lowercase, which both depend on it. It's
 
 ## What it does
 
-- **A hybrid handshake.** Three X25519 exchanges and one ML-KEM-1024 encapsulation feed one key, so a recorded conversation stays secret unless both X25519 and ML-KEM-1024 are broken ([SPEC-2.0 §6](SPEC-2.0.md)). Why 1024 and not 768 is in §3.1.
-- **Invites instead of signatures.** The conversation's creator makes an invite: a SHA-256 commitment to its bundle and a secret `psk`, handed to the other side outside the server (in BRNR, in the link's fragment). The commitment authenticates the creator and `psk` authenticates the joiner, even against an attacker who knows every X25519 private key ([§5.3](SPEC-2.0.md)).
-- **One session per conversation.** The joiner founds it, the creator accepts exactly one founding handshake and then deletes the prekey. A lost session ends the conversation; nothing re-founds it ([§8](SPEC-2.0.md)).
-- **The Double Ratchet** with ChaCha20-Poly1305 and a random 12-byte nonce. The header, the handshake and your associated data are bound into the AEAD, message sizes are padded to buckets, and skipped keys are capped and expire ([§7](SPEC-2.0.md)).
-- **Safety numbers** computed from the session, covering the founding handshake, and **report disclosure** for moderation ([§11, §12](SPEC-2.0.md)).
-- **Strict, typed failure.** Every error is an `E2eeError` with one of 16 codes, inputs are parsed against strict schemas, and a rejected message never changes state ([§14](SPEC-2.0.md)).
+- **A hybrid handshake.** Three X25519 exchanges and one ML-KEM-1024 encapsulation feed one key, so a recorded conversation stays secret unless both X25519 and ML-KEM-1024 are broken ([SPEC §6](SPEC.md)). Why 1024 and not 768 is in §3.1.
+- **Invites instead of signatures.** The conversation's creator makes an invite: a SHA-256 commitment to its bundle and a secret `psk`, handed to the other side outside the server (in BRNR, in the link's fragment). The commitment authenticates the creator and `psk` authenticates the joiner, even against an attacker who knows every X25519 private key ([§5.3](SPEC.md)).
+- **One session per conversation.** The joiner founds it, the creator accepts exactly one founding handshake and then deletes the prekey. A lost session ends the conversation; nothing re-founds it ([§8](SPEC.md)).
+- **The Double Ratchet** with ChaCha20-Poly1305 and a random 12-byte nonce. The header, the handshake and your associated data are bound into the AEAD, message sizes are padded to buckets, and skipped keys are capped and expire ([§7](SPEC.md)).
+- **Safety numbers** computed from the session, covering the founding handshake, and **report disclosure** for moderation ([§11, §12](SPEC.md)).
+- **Strict, typed failure.** Every error is an `E2eeError` with one of 16 codes, inputs are parsed against strict schemas, and a rejected message never changes state ([§14](SPEC.md)).
 
 It holds no storage and makes no network calls. You give it a `KeyStore`, and `withSession` tells it what to persist and when.
 
@@ -42,14 +42,14 @@ The five runtime dependencies are `@noble/curves`, `@noble/ciphers`, `@noble/has
 
 ## What it doesn't do
 
-These are out of scope ([SPEC-2.0 §2](SPEC-2.0.md)):
+These are out of scope ([SPEC §2](SPEC.md)):
 
 - header encryption, sealed sender, and other metadata protection; the server still sees who talks to whom and when;
 - a post-quantum ratchet: a state stolen mid-conversation stays readable to a future quantum attacker until the conversation ends;
 - multi-device, groups, history sync and key backup;
 - message franking and key transparency.
 
-It also doesn't wipe keys from memory, because JavaScript strings can't be wiped, and it makes no constant-time claim for ML-KEM in JavaScript ([§18](SPEC-2.0.md)).
+It also doesn't wipe keys from memory, because JavaScript strings can't be wiped, and it makes no constant-time claim for ML-KEM in JavaScript ([§18](SPEC.md)).
 
 ## Install
 
@@ -59,7 +59,7 @@ npm install --save-exact brnr-e2ee
 
 Pin the exact version: a minor release can change local-state bounds, and you'll want to review that before you take it ([Versioning](#versioning)).
 
-On React Native, where `globalThis.crypto` doesn't exist, install a `crypto.getRandomValues` polyfill before anything imports this library, and pass a secure `rng` to `createE2ee`. `@noble/curves` checks for WebCrypto once, when it loads, and uses it to blind secret scalar multiplications ([THREATMODEL item 16](THREATMODEL.md#known-limits-and-accepted-risks)).
+On React Native, where `globalThis.crypto` doesn't exist, install a `crypto.getRandomValues` polyfill before anything imports this library, and pass a secure `rng` to `createE2ee`. `@noble/curves` checks for WebCrypto once, when it loads, and uses it to blind secret scalar multiplications ([THREATMODEL item 14](THREATMODEL.md#known-limits-and-accepted-risks)).
 
 ## Quick start
 
@@ -197,11 +197,11 @@ const wire = await aliceSends("hello bob");
 console.log(await bobReceives(wire)); // "hello bob"
 ```
 
-A real app also ends a conversation by deleting the session and its prekey under the same lock ([SPEC-2.0 §10](SPEC-2.0.md)), and, as SPEC-2.0 §8 recommends, ends a conversation when the device has sent since its last successful decrypt and that decrypt is more than 7 days old. A quiet conversation never ends by this rule.
+A real app also ends a conversation by deleting the session and its prekey under the same lock ([SPEC §10](SPEC.md)), and, as SPEC §8 recommends, ends a conversation when the device has sent since its last successful decrypt and that decrypt is more than 7 days old. A quiet conversation never ends by this rule.
 
 ## API
 
-Everything starts from `createE2ee()`, which returns an object with the protocol functions. The full reference, generated from the type declarations, is at **[ashwinsathian.github.io/brnr-e2ee](https://ashwinsathian.github.io/brnr-e2ee/)**, and [SPEC-2.0.md](SPEC-2.0.md) defines what each function does, byte for byte.
+Everything starts from `createE2ee()`, which returns an object with the protocol functions. The full reference, generated from the type declarations, is at **[ashwinsathian.github.io/brnr-e2ee](https://ashwinsathian.github.io/brnr-e2ee/)**, and [SPEC.md](SPEC.md) defines what each function does, byte for byte.
 
 | Area              | Functions                                                                                                                                                             |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,7 +215,7 @@ Everything starts from `createE2ee()`, which returns an object with the protocol
 
 ## Your responsibilities as a consumer
 
-The library can only keep its promises if the app around it does its part. [SPEC-2.0 §16](SPEC-2.0.md) is the normative list. You MUST:
+The library can only keep its promises if the app around it does its part. [SPEC §16](SPEC.md) is the normative list. You MUST:
 
 1. Provide a cryptographically secure `rng` where `globalThis.crypto` is absent (React Native/Hermes), and install a `globalThis.crypto.getRandomValues` polyfill before the library first loads.
 2. Route every encrypt and decrypt through `withSession`, which saves each state before you send.
@@ -232,7 +232,7 @@ The library can only keep its promises if the app around it does its part. [SPEC
 
 What was done instead of an audit, so you can judge it for yourself:
 
-- **A normative spec.** [SPEC-2.0.md](SPEC-2.0.md) is written so that a second implementation can be built from it alone. [`scripts/ref/`](https://github.com/AshwinSathian/brnr-e2ee/tree/main/scripts/ref) is one, using only `node:crypto` (including its ML-KEM), and CI checks that the two agree on every vector (1,663 checks).
+- **A normative spec.** [SPEC.md](SPEC.md) is written so that a second implementation can be built from it alone. [`scripts/ref/`](https://github.com/AshwinSathian/brnr-e2ee/tree/main/scripts/ref) is one, using only `node:crypto` (including its ML-KEM), and CI checks that the two agree on every vector (1,663 checks).
 - **Deterministic vectors.** The 16 files in [`vectors/`](https://github.com/AshwinSathian/brnr-e2ee/tree/main/vectors) are regenerated from fixed seeds on every run and must match byte for byte.
 - **ML-KEM conformance**: NIST ACVP, Wycheproof and C2SP CCTV vectors for ML-KEM-1024, and a differential test of noble against `node:crypto` on the same seeds.
 - **Known-answer tests** from RFC 7748, RFC 5869 and RFC 4231, **Wycheproof** vectors for X25519 and ChaCha20-Poly1305, and libsignal's published values for the fingerprint chain.
@@ -262,11 +262,11 @@ The vectors ship in the package, so another implementation can test against them
 import x3dh from "brnr-e2ee/vectors/x3dh-v3.json" with { type: "json" };
 ```
 
-Each file starts with a `description`. Most hold a list of `cases` with inputs and expected outputs; the conversation vectors hold `parties` and a list of `events` to replay in order. [SPEC-2.0 §13](SPEC-2.0.md) describes the deterministic RNG the vectors were generated with.
+Each file starts with a `description`. Most hold a list of `cases` with inputs and expected outputs; the conversation vectors hold `parties` and a list of `events` to replay in order. [SPEC §13](SPEC.md) describes the deterministic RNG the vectors were generated with.
 
 ## Versioning
 
-The package follows SemVer, and the wire format is versioned separately ([SPEC-2.0 §17](SPEC-2.0.md)):
+The package follows SemVer, and the wire format is versioned separately ([SPEC §17](SPEC.md)):
 
 - 2.0 implements one suite, `x25519-mlkem1024-chacha20poly1305-sha256-v3`, and reads no 1.x state or message;
 - any change to a label, KDF input, primitive or wire limit is a new suite and a new major version;

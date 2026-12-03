@@ -1,4 +1,4 @@
-// Byte encodings and input rules (SPEC §1, §4.1, §4.3, §4.5). No dependencies.
+// Byte encodings and input rules (SPEC §1, §3.2, §3.4, §3.6). No dependencies.
 
 const ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -32,7 +32,7 @@ export function b64uEncode(bytes: Uint8Array): string {
   return out;
 }
 
-/** Strict base64url (SPEC §4.1): no padding, canonical. Returns null on any violation. */
+/** Strict base64url (SPEC §3.2): no padding, canonical. Returns null on any violation. */
 export function b64uDecode(s: unknown, length?: number): Uint8Array | null {
   if (typeof s !== "string") return null;
   // A fixed length is checked on the string first, so an oversized input costs nothing to reject.
@@ -57,7 +57,7 @@ export function b64uDecode(s: unknown, length?: number): Uint8Array | null {
   return out;
 }
 
-/** SPEC §4.2: a canonical X25519 public key has bit 255 clear and u < p = 2^255 − 19. `b` has 32 bytes. */
+/** SPEC §3.3: a canonical X25519 public key has bit 255 clear and u < p = 2^255 − 19. `b` has 32 bytes. */
 export function isCanonicalX25519(b: Uint8Array): boolean {
   const top = b[31] as number;
   if (top > 0x7f) return false;
@@ -69,7 +69,7 @@ export function isCanonicalX25519(b: Uint8Array): boolean {
   );
 }
 
-/** A canonical 32-byte X25519 public key in base64url (SPEC §4.1, §4.2), or null. */
+/** A canonical 32-byte X25519 public key in base64url (SPEC §3.2, §3.3), or null. */
 export function decodeX25519Pk(s: unknown): Uint8Array | null {
   const b = b64uDecode(s, 32);
   return b !== null && isCanonicalX25519(b) ? b : null;
@@ -140,7 +140,7 @@ export function utf8DecodeStrict(b: Uint8Array): string | null {
 /**
  * A private copy of caller bytes, or null. new Uint8Array(x) reads a real typed array through its
  * internal length, so a subclass with a lying length getter cannot mislead later checks; a Proxy
- * or getPrototypeOf trap that throws gives null (SPEC §4.8).
+ * or getPrototypeOf trap that throws gives null (SPEC §3.9).
  */
 export function copyBytes(x: unknown): Uint8Array | null {
   try {
@@ -193,7 +193,7 @@ export function compareBytes(a: Uint8Array, b: Uint8Array): number {
 
 const ID_RE = /^[A-Za-z0-9._:-]+$/;
 
-/** Opaque id (SPEC §4.3): 1..128 bytes of [A-Za-z0-9._:-]. */
+/** Opaque id (SPEC §3.4): 1..128 bytes of [A-Za-z0-9._:-]. */
 export const isOpaqueId = (s: unknown): s is string =>
   typeof s === "string" && s.length <= 128 && ID_RE.test(s);
 
@@ -204,7 +204,7 @@ const MAX_STAMP = Date.UTC(10000, 0, 1) - 1;
 const TS_RE = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)\.(\d{3})Z$/;
 
 /**
- * SPEC §4.5. Returns ms since the epoch, or null. Fields come from the pattern and Date.UTC (never
+ * SPEC §3.6. Returns ms since the epoch, or null. Fields come from the pattern and Date.UTC (never
  * Date.parse, whose behaviour varies across engines). The exact round trip through toISOString rejects
  * impossible dates (Feb 30), hours past 23 and leap seconds; the bounds pin the year to [2000, 9999].
  */

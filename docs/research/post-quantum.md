@@ -1,5 +1,7 @@
 # Post-quantum migration: research and recommendation
 
+> 2026-12-04: `SPEC-2.0.md` has since been merged into [`SPEC.md`](../../SPEC.md) and deleted. Its section numbers are unchanged, so the citations below still point at the right sections of SPEC.md.
+
 Status: plan, 2026-12-03, after an adversarial review. Nothing here is implemented. Section numbers (§) refer to SPEC.md, and `../brnr` is the BRNR app monorepo.
 
 **How to read this document.** "Final plan" and "Adversarial review" are the decisions. Everything after them is the research and design history that led there. Where the history disagrees with the final plan, the final plan wins.

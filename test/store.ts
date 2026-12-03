@@ -1,4 +1,4 @@
-// In-memory reference KeyStore for v3 (SPEC-2.0 §10), transactional or not, with crash injection and
+// In-memory reference KeyStore for v3 (SPEC §10), transactional or not, with crash injection and
 // an operation log, so tests can assert what reached storage and in which order.
 import type {
   KeyStore,

@@ -1,5 +1,5 @@
 // Ported from 1.x test/security/rng.test.ts. A1: the brnr-e2ee/testing RNGs are refused without an
-// explicit opt-in. A2: a stuck RNG is caught by the distinct-draw checks (SPEC-2.0 §15).
+// explicit opt-in. A2: a stuck RNG is caught by the distinct-draw checks (SPEC §15).
 import { describe, expect, it } from "vitest";
 import { createE2ee, type Rng } from "../src/index.js";
 import { drbgRng, tapeRng } from "../src/testing.js";

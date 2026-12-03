@@ -1,5 +1,5 @@
 {
- "description": "SessionStateV3 parse (SPEC-2.0 §9.1, §9.2): strict schema, then invariants. result is parseState's outcome: ok, or the error code.",
+ "description": "SessionStateV3 parse (SPEC §9.1, §9.2): strict schema, then invariants. result is parseState's outcome: ok, or the error code.",
  "generator": "scripts/gen-vectors.ts",
  "cases": [
   {

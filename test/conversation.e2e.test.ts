@@ -1,4 +1,4 @@
-// End to end (SPEC-2.0 §5-§10, §16): two devices, each with its own KeyStore, talk only through the
+// End to end (SPEC §5-§10, §16): two devices, each with its own KeyStore, talk only through the
 // public API and withSession, as an app would: invite out of band, founding, lossy delivery, restarts,
 // and ending the conversation.
 import { describe, expect, it } from "vitest";

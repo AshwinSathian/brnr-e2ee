@@ -1,4 +1,4 @@
-// Builds vectors/*.json (SPEC-2.0 §19) from fixed seeds and the §13 DRBG tape. CLI: scripts/gen-vectors.ts.
+// Builds vectors/*.json (SPEC §19) from fixed seeds and the §13 DRBG tape. CLI: scripts/gen-vectors.ts.
 //
 // Every value a from-spec implementation needs is recorded: the RNG tapes, secret keys, and the
 // intermediate values of §5.3, §6, §7 and §11. The generator recomputes each intermediate from the spec
@@ -383,7 +383,7 @@ class Script {
         dhs: { sk: string };
       };
       if (m.header.dh !== prev.dhr && prev.rk !== next.rk) {
-        // §7.2 / SPEC 1.x §7.6 DH ratchet step, recomputed.
+        // §7.2 / SPEC §7.6 DH ratchet step, recomputed.
         const dh1 = x25519Dh(raw(prev.dhs.sk), raw(m.header.dh));
         const [rk1, ckr] = kdfRk(raw(prev.rk), dh1);
         const dh2 = x25519Dh(raw(next.dhs.sk), raw(m.header.dh));
@@ -463,7 +463,7 @@ export function buildVectors(): Record<string, string> {
     );
     files["bundle-v3.json"] = {
       description:
-        "generateIdentity, generatePrekey and buildBundle (SPEC-2.0 §5.1, §5.2, §13). Draws: health 32 ×2, seed 32 (identity), seed 32, kem-seed 64, psk 32 (prekey). kemEk = KeyGen(kemSeed).",
+        "generateIdentity, generatePrekey and buildBundle (SPEC §5.1, §5.2, §13). Draws: health 32 ×2, seed 32 (identity), seed 32, kem-seed 64, psk 32 (prekey). kemEk = KeyGen(kemSeed).",
       generator: GEN,
       suite: SUITE,
       time: new Date(T0).toISOString(),
@@ -490,7 +490,7 @@ export function buildVectors(): Record<string, string> {
     const other = new Party("mallory", "mallory-dev", clock);
     files["invite-v3.json"] = {
       description:
-        "Invite commitment c and psk (SPEC-2.0 §5.3), and verifyBundle cases. commitmentPreimage is the hashed input.",
+        "Invite commitment c and psk (SPEC §5.3), and verifyBundle cases. commitmentPreimage is the hashed input.",
       generator: GEN,
       suite: SUITE,
       conversationId: CONV,
@@ -607,7 +607,7 @@ export function buildVectors(): Record<string, string> {
     s.recv("bob", "alice", i0);
     s.recv("alice", "bob", s.send("bob", "alice", "hi alice"));
     files["x3dh-v3.json"] = s.json(
-      "Hybrid PQXDH founding (SPEC-2.0 §6.1-§6.4, §7.2) with every intermediate, then the first message each way. Hex fields are raw bytes; struct fields are base64url as on the wire.",
+      "Hybrid PQXDH founding (SPEC §6.1-§6.4, §7.2) with every intermediate, then the first message each way. Hex fields are raw bytes; struct fields are base64url as on the wire.",
       {
         handshake: {
           ek: hex(ek),
@@ -649,7 +649,7 @@ export function buildVectors(): Record<string, string> {
     s.recv("bob", "alice", s.send("alice", "bob", "a3"));
     s.recv("bob", "alice", s.send("alice", "bob", "a4"));
     files["ratchet-linear-v3.json"] = s.json(
-      "Linear Double Ratchet (SPEC-2.0 §7): alternating turns, one DH ratchet per turn, then two in one chain.",
+      "Linear Double Ratchet (SPEC §7): alternating turns, one DH ratchet per turn, then two in one chain.",
     );
   }
 
@@ -671,7 +671,7 @@ export function buildVectors(): Record<string, string> {
     s.recv("bob", "alice", a3);
     s.recv("alice", "bob", b2);
     files["ratchet-interleaved-v3.json"] = s.json(
-      "Interleaved sends and out-of-order delivery (SPEC-2.0 §7.7): both sides send before receiving.",
+      "Interleaved sends and out-of-order delivery (SPEC §7.7): both sides send before receiving.",
     );
   }
 
@@ -698,7 +698,7 @@ export function buildVectors(): Record<string, string> {
     s.recv("bob", "alice", a5); // pruning runs on commit: late[2]'s key is past SKIPPED_KEY_TTL_MS
     s.recv("bob", "alice", late[2]!);
     files["ratchet-skip-v3.json"] = s.json(
-      "Skipped message keys (SPEC-2.0 §7.7, §9.3): keys stored by (dh, n), used once, replays are duplicates, a skip over MAX_SKIP fails before any state change, and keys past SKIPPED_KEY_TTL_MS are pruned on the next commit.",
+      "Skipped message keys (SPEC §7.7, §9.3): keys stored by (dh, n), used once, replays are duplicates, a skip over MAX_SKIP fails before any state change, and keys past SKIPPED_KEY_TTL_MS are pruned on the next commit.",
       {
         limits: {
           MAX_SKIP: 1000,
@@ -743,7 +743,7 @@ export function buildVectors(): Record<string, string> {
     for (const t of tampers) s.recv("bob", "alice", i, t);
     s.recv("bob", "alice", i);
     files["aead-ad-v3.json"] = s.json(
-      "AEAD and AD binding (SPEC-2.0 §7.3, §7.7): aad = JCS({v, suite, ad, header, handshake?}); mk' binds adHash = SHA-256(JCS(ad) ‖ IK_A ‖ IK_B). Tampered copies never commit; the untouched message then decrypts. expectedAd is always the true (sender, recipient) AD.",
+      "AEAD and AD binding (SPEC §7.3, §7.7): aad = JCS({v, suite, ad, header, handshake?}); mk' binds adHash = SHA-256(JCS(ad) ‖ IK_A ‖ IK_B). Tampered copies never commit; the untouched message then decrypts. expectedAd is always the true (sender, recipient) AD.",
     );
   }
 
@@ -759,7 +759,7 @@ export function buildVectors(): Record<string, string> {
     s.recv("alice", "bob", s.send("bob", "alice", "ack"));
     s.recv("bob", "alice", s.send("alice", "bob", "no handshake now"));
     files["handshake-resend-v3.json"] = s.json(
-      "Founding resend (SPEC-2.0 §6.3, §7.6, §7.7, §8): every initiator message carries the founding handshake while pending; the responder accepts once, later copies route to the one session, a replay is a duplicate, and the first decrypt by the initiator clears pending.",
+      "Founding resend (SPEC §6.3, §7.6, §7.7, §8): every initiator message carries the founding handshake while pending; the responder accepts once, later copies route to the one session, a replay is a duplicate, and the first decrypt by the initiator clears pending.",
     );
   }
 
@@ -797,7 +797,7 @@ export function buildVectors(): Record<string, string> {
       ["empty envelopeId", { ...item, envelopeId: "" }],
     ] as const;
     files["report-v3.json"] = s.json(
-      "Report disclosure v3 (SPEC-2.0 §12, SPEC 1.x §14): the reporter discloses the message and its mk'; a verifier opens it with aad = JCS({v, suite, ad, header, handshake?}) and compares the plaintext.",
+      "Report disclosure v3 (SPEC §12): the reporter discloses the message and its mk'; a verifier opens it with aad = JCS({v, suite, ad, header, handshake?}) and compares the plaintext.",
       {
         disclosure: d,
         verify: cases.map(([name, it]) => ({
@@ -841,7 +841,7 @@ export function buildVectors(): Record<string, string> {
     check(hex(snA.qrPayload) === hex(concat(u16be(2), fA, fB)), "qrPayload");
     files["safety-number-v2.json"] = {
       description:
-        "Safety numbers v2 (SPEC-2.0 §11): idDigest per role, the SPEC 1.x §12 chain (5,200 SHA-512 iterations) over it with deviceId as stableId, Fp32 = first 32 bytes, digits30, sorted concatenation; qrPayload = u16be(2) ‖ localFp32 ‖ remoteFp32.",
+        "Safety numbers v2 (SPEC §11): idDigest per role, the libsignal chain (5,200 SHA-512 iterations) over it with deviceId as stableId, Fp32 = first 32 bytes, digits30, sorted concatenation; qrPayload = u16be(2) ‖ localFp32 ‖ remoteFp32.",
       generator: GEN,
       version: 2,
       iterations: 5200,
@@ -953,7 +953,7 @@ export function buildVectors(): Record<string, string> {
     ];
     files["state-schema-v3.json"] = {
       description:
-        "SessionStateV3 parse (SPEC-2.0 §9.1, §9.2): strict schema, then invariants. result is parseState's outcome: ok, or the error code.",
+        "SessionStateV3 parse (SPEC §9.1, §9.2): strict schema, then invariants. result is parseState's outcome: ok, or the error code.",
       generator: GEN,
       cases: variants.map(([name, v]) => {
         const text = typeof v === "string" ? v : JSON.stringify(v);
@@ -1010,7 +1010,7 @@ export function buildVectors(): Record<string, string> {
     if (bytes > 16384) throw new Error("wire-size over MAX_WIRE_BYTES");
     files["wire-size-v3.json"] = {
       description:
-        "Worst-case MessageV3 (SPEC-2.0 §15): 128-byte ids, prekeyId 2^31−1, Ns 2^31−2, PN 2^31−1, the founding handshake attached, 8,192-byte plaintext. JCS size must be ≤ MAX_WIRE_BYTES (16,384).",
+        "Worst-case MessageV3 (SPEC §15): 128-byte ids, prekeyId 2^31−1, Ns 2^31−2, PN 2^31−1, the founding handshake attached, 8,192-byte plaintext. JCS size must be ≤ MAX_WIRE_BYTES (16,384).",
       generator: GEN,
       tapes: { a: tapeJson(a.tape), b: tapeJson(b.tape) },
       message: wire,
@@ -1267,7 +1267,7 @@ export function buildVectors(): Record<string, string> {
     }
     files["negative-v3.json"] = {
       description:
-        "The six SPEC-2.0 §19 negative vectors, and a prekey of another conversation (§5.1, §6.4 step 4). Each case is self-contained: its inputs, the call, and the expected error code.",
+        "The six SPEC §19 negative vectors, and a prekey of another conversation (§5.1, §6.4 step 4). Each case is self-contained: its inputs, the call, and the expected error code.",
       generator: GEN,
       suite: SUITE,
       conversationId: CONV,
@@ -1297,7 +1297,7 @@ export function buildVectors(): Record<string, string> {
     ];
     files["padding.json"] = {
       description:
-        "pad/unpad (SPEC-2.0 §7.5 = SPEC 1.x §7.5): bucket edges; 8193 → E2EE_PLAINTEXT_TOO_LARGE; bad padding → E2EE_INVALID_PADDING",
+        "pad/unpad (SPEC §7.5 = SPEC §7.5): bucket edges; 8193 → E2EE_PLAINTEXT_TOO_LARGE; bad padding → E2EE_INVALID_PADDING",
       buckets: [64, 128, 256, 512, 1024, 2048, 4096, 8196],
       valid: lengths.map((n) => {
         const p = Uint8Array.from({ length: n }, (_, i) => (i * 7 + 1) & 255);
@@ -1327,7 +1327,7 @@ export function buildVectors(): Record<string, string> {
     const [x, y] = [digits30(fa), digits30(fb)];
     files["fingerprint.json"] = {
       description:
-        "The libsignal displayable-fingerprint chain (SPEC 1.x §12, used by SPEC-2.0 §11), fed the 33-byte serialized keys of the libsignal test.",
+        "The libsignal displayable-fingerprint chain (SPEC §11), fed the 33-byte serialized keys of the libsignal test.",
       source:
         "libsignal rust/protocol/src/fingerprint.rs tests (test values only; AGPL code not copied), commit b2a5c30f3245c1bcad04b27b1e752a38321c793d, fetched 2026-10-22",
       iterations: 5200,
@@ -1351,7 +1351,7 @@ export function buildVectors(): Record<string, string> {
     const esc = { s: '\u0000\b\t\n\f\r"\\/\u007f' };
     files["jcs.json"] = {
       description:
-        "RFC 8785 subset (SPEC 1.x §4.6) and raw-bytes ordering (SPEC 1.x §1)",
+        "RFC 8785 subset (SPEC §3.7) and raw-bytes ordering (SPEC §1)",
       cases: [
         {
           input: { b: "2", a: "1", aa: [] },

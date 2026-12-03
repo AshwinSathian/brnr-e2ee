@@ -1,4 +1,4 @@
-// v3 session state: strict parse, invariants, serialisation, upkeep and inspect (SPEC-2.0 §9).
+// v3 session state: strict parse, invariants, serialisation, upkeep and inspect (SPEC §9).
 import type { z } from "zod";
 import { b64uDecode, b64uEncode, compareBytes, ms } from "./codec.js";
 import type { Clock } from "./context.js";
@@ -15,14 +15,14 @@ export type State = z.infer<typeof stateSchema>;
 const raw = (s: string): Uint8Array => b64uDecode(s) as Uint8Array;
 const bad = (msg: string): never => fail("E2EE_INVALID_STATE", msg);
 
-/** A responder before its first decrypt: no chains yet (SPEC-2.0 §6.4 step 7). */
+/** A responder before its first decrypt: no chains yet (SPEC §6.4 step 7). */
 export const isCandidate = (s: State): boolean =>
   s.role === "responder" &&
   s.dhr === undefined &&
   s.cks === undefined &&
   s.ckr === undefined;
 
-/** SPEC-2.0 §9.2. `allowCandidate`: the decrypt-only exception. */
+/** SPEC §9.2. `allowCandidate`: the decrypt-only exception. */
 export function checkInvariants(s: State, allowCandidate: boolean): void {
   if (s.selfBoxPk === s.peerBoxPk) bad("selfBoxPk equals peerBoxPk");
   const initiator = s.role === "initiator";
@@ -55,7 +55,7 @@ export function checkInvariants(s: State, allowCandidate: boolean): void {
   if (total > LIMITS.MAX_SKIPPED_KEYS) bad("too many skipped keys");
 }
 
-/** Strict parse of a state object (SPEC 1.x §4.7) plus invariants. Returns a fresh copy. */
+/** Strict parse of a state object (SPEC §3.8) plus invariants. Returns a fresh copy. */
 export function parseStateObject(x: unknown, allowCandidate = false): State {
   const s = parseStrict(stateSchema, x, "state", {
     v: 3,
@@ -76,15 +76,15 @@ export function parseState(text: unknown): SessionState {
   return parseStateObject(x) as unknown as SessionState;
 }
 
-/** A candidate is refused here (SPEC-2.0 §6.4 step 7): its prekey keys must not reach storage. */
+/** A candidate is refused here (SPEC §6.4 step 7): its prekey keys must not reach storage. */
 export const serializeState = (state: unknown): string =>
   canonicalJson(parseStateObject(state));
 
-/** SPEC 1.x §9.3 step 1 for one stamp: more than FUTURE_STAMP_TOLERANCE_MS ahead → now. */
+/** SPEC §9.3 step 1 for one stamp: more than FUTURE_STAMP_TOLERANCE_MS ahead → now. */
 const restamp = (s: string, now: Clock): string =>
   ms(s) > now.ms + LIMITS.FUTURE_STAMP_TOLERANCE_MS ? now.iso : s;
 
-/** SPEC-2.0 §9.3: re-stamp, then drop skipped keys past the TTL, then the oldest beyond the cap. Mutates `s`. */
+/** SPEC §9.3: re-stamp, then drop skipped keys past the TTL, then the oldest beyond the cap. Mutates `s`. */
 export function restampAndPrune(s: State, now: Clock): State {
   s.createdAt = restamp(s.createdAt, now);
   if (s.pending) s.pending.createdAt = restamp(s.pending.createdAt, now);
@@ -117,7 +117,7 @@ export function pushFifo<T>(a: T[], x: T, cap: number): void {
   while (a.length > cap) a.shift();
 }
 
-/** SPEC-2.0 §9.4. Stamps ahead of now read as now. */
+/** SPEC §9.4. Stamps ahead of now read as now. */
 export function inspect(stateIn: unknown, now: Clock): SessionInfo {
   const s = parseStateObject(stateIn);
   // Stryker disable next-line EqualityOperator: at equality both branches return the same stamp

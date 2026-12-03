@@ -1,4 +1,4 @@
-// SPEC-2.0 §19: regenerates every v3 vector in memory and compares it with vectors/*.json byte for byte.
+// SPEC §19: regenerates every v3 vector in memory and compares it with vectors/*.json byte for byte.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { buildVectors } from "../scripts/vectors.js";

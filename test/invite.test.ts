@@ -1,4 +1,4 @@
-// SPEC-2.0 §5.3: the invite commitment `c` and `psk`. `verifyBundle` is the only thing that authenticates a
+// SPEC §5.3: the invite commitment `c` and `psk`. `verifyBundle` is the only thing that authenticates a
 // bundle, so every bound field is checked, and the verifier must never throw.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
@@ -22,7 +22,7 @@ const device = e.generateIdentity("bob");
 const prekey = e.generatePrekey({ conversationId: conv, prekeyId: 9 });
 const bundle = e.buildBundle({ device, prekey });
 
-/** SPEC-2.0 §5.3, written out from the text. */
+/** SPEC §5.3, written out from the text. */
 const specC = (conversationId: string, b: Bundle) =>
   sha256(
     concat(
@@ -62,7 +62,7 @@ describe("createInvite", () => {
         e.createInvite({ conversationId: conv, bundle: otherBundle, prekey }),
       "E2EE_INVALID_INPUT",
     );
-    // Same id and X25519 key, different ML-KEM key: also refused (SPEC-2.0 §5.3, kemEk check).
+    // Same id and X25519 key, different ML-KEM key: also refused (SPEC §5.3, kemEk check).
     const swapped = { ...bundle, kemEk: otherBundle.kemEk };
     expectCode(
       () => e.createInvite({ conversationId: conv, bundle: swapped, prekey }),

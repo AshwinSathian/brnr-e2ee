@@ -1,5 +1,5 @@
 {
- "description": "Invite commitment c and psk (SPEC-2.0 §5.3), and verifyBundle cases. commitmentPreimage is the hashed input.",
+ "description": "Invite commitment c and psk (SPEC §5.3), and verifyBundle cases. commitmentPreimage is the hashed input.",
  "generator": "scripts/gen-vectors.ts",
  "suite": "x25519-mlkem1024-chacha20poly1305-sha256-v3",
  "conversationId": "conv-v3",

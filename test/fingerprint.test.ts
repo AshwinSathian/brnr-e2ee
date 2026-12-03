@@ -1,5 +1,5 @@
-// SPEC-2.0 §11: safety numbers v2 from the state. The digests are recomputed here from the spec text;
-// the libsignal chain itself is SPEC 1.x §12 and keeps its own vector (vectors/fingerprint.json).
+// SPEC §11: safety numbers v2 from the state. The digests are recomputed here from the spec text;
+// the libsignal chain itself keeps its own vector (vectors/fingerprint.json).
 import { describe, expect, it } from "vitest";
 import { b64uDecode, concat, lp, u16be, utf8 } from "../src/codec.js";
 import { chain, digits30 } from "../src/fingerprint.js";
@@ -37,7 +37,7 @@ const idDigest = (
     ),
   );
 
-/** Fp32(idDigest, deviceId) per SPEC 1.x §12. */
+/** Fp32(idDigest, deviceId) per SPEC §11. */
 const fp = (digest: Uint8Array, id: string) => chain(digest, id).slice(0, 32);
 
 describe("safetyNumber (§11)", () => {
@@ -54,7 +54,7 @@ describe("safetyNumber (§11)", () => {
     expect(b.e.verifySafetyNumberPayload(nb, na.qrPayload)).toBe(true);
   });
 
-  it("digits and qrPayload follow §11 and SPEC 1.x §12 from the spec text", () => {
+  it("digits and qrPayload follow SPEC §11 from the spec text", () => {
     const s = view(a.state);
     const fA = fp(
       idDigest(1, s.selfDeviceId, s.selfBoxPk, sha256(jcs(s.founding))),
@@ -133,7 +133,7 @@ describe("safetyNumber (§11)", () => {
   });
 });
 
-describe("verifySafetyNumberPayload (§11, SPEC 1.x §12)", () => {
+describe("verifySafetyNumberPayload (SPEC §11)", () => {
   const { a, b } = pair("fpv");
   const na = a.e.safetyNumber(a.state!);
   const nb = b.e.safetyNumber(b.state!);

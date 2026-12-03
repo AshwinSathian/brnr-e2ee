@@ -1,4 +1,4 @@
-// createE2ee options, the default RNG, the RNG health check and the clock (SPEC-2.0 §13; 1.x §4.8).
+// createE2ee options, the default RNG, the RNG health check and the clock (SPEC §13, §3.9).
 // Replaces the option cases of the deleted 1.x test/edges.test.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createE2ee, type Rng } from "../src/index.js";

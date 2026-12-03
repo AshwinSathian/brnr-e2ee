@@ -1,5 +1,5 @@
-// SPEC-2.0 §7.1-§7.5: KDFs, message key, AAD and padding, each against the spec text.
-// Padding is SPEC 1.x §7.5 unchanged; its unit tests are ported from 1.x test/protocol/ratchet.test.ts.
+// SPEC §7.1-§7.5: KDFs, message key, AAD and padding, each against the spec text.
+// Padding is SPEC §7.5 unchanged; its unit tests are ported from 1.x test/protocol/ratchet.test.ts.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { concat, utf8 } from "../src/codec.js";

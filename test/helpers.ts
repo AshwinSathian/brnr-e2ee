@@ -1,4 +1,4 @@
-// v3 test helpers: a deterministic E2ee (SPEC-2.0 §13 tape, personalisation "e2ee/v3/test") and small utilities.
+// v3 test helpers: a deterministic E2ee (SPEC §13 tape, personalisation "e2ee/v3/test") and small utilities.
 import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 import { E2eeError, type E2eeErrorCode } from "../src/errors.js";
@@ -100,7 +100,7 @@ export const draws = (tape: readonly TapeEntry[]) =>
     .filter((t) => t.purpose !== "health")
     .map((t) => `${t.purpose}/${t.bytes.length}`);
 
-// ── Two-party fixture (SPEC-2.0 §6, §7) ──────────────────────────────────────
+// ── Two-party fixture (SPEC §6, §7) ──────────────────────────────────────
 
 export const CONV = "conv-1";
 

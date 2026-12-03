@@ -1,4 +1,4 @@
-// Type-level contract test (SPEC-2.0): imports every public name and pins each signature.
+// Type-level contract test (SPEC): imports every public name and pins each signature.
 import { describe, expect, expectTypeOf, it } from "vitest";
 import * as api from "../src/index.js";
 import {

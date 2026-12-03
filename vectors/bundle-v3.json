@@ -1,5 +1,5 @@
 {
- "description": "generateIdentity, generatePrekey and buildBundle (SPEC-2.0 §5.1, §5.2, §13). Draws: health 32 ×2, seed 32 (identity), seed 32, kem-seed 64, psk 32 (prekey). kemEk = KeyGen(kemSeed).",
+ "description": "generateIdentity, generatePrekey and buildBundle (SPEC §5.1, §5.2, §13). Draws: health 32 ×2, seed 32 (identity), seed 32, kem-seed 64, psk 32 (prekey). kemEk = KeyGen(kemSeed).",
  "generator": "scripts/gen-vectors.ts",
  "suite": "x25519-mlkem1024-chacha20poly1305-sha256-v3",
  "time": "2026-12-01T12:00:00.000Z",

@@ -1,4 +1,4 @@
-// SPEC-2.0 §3 "Copies": every array handed to noble is a fresh copy (noble-post-quantum #58). noble 0.7.1
+// SPEC §3 "Copies": every array handed to noble is a fresh copy (noble-post-quantum #58). noble 0.7.1
 // happens not to mutate these inputs, so only spies on the noble calls can tell a copy from the original.
 import { describe, expect, it, vi } from "vitest";
 

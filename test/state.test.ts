@@ -1,4 +1,4 @@
-// SPEC-2.0 §9.1-§9.2: parseState and serializeState enforce every invariant, each with its own case.
+// SPEC §9.1-§9.2: parseState and serializeState enforce every invariant, each with its own case.
 import { describe, expect, it } from "vitest";
 import { b64uEncode } from "../src/codec.js";
 import { x25519PublicKey } from "../src/primitives.js";

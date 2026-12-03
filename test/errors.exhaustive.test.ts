@@ -1,4 +1,4 @@
-// SPEC-2.0 §14: every row is driven through the v3 public API. The code list is written out here from
+// SPEC §14: every row is driven through the v3 public API. The code list is written out here from
 // the spec, not imported, so a code added to or dropped from §14 must change this file.
 import { describe, expect, it } from "vitest";
 import { b64uDecode, b64uEncode } from "../src/codec.js";
@@ -285,7 +285,7 @@ const drivers: Record<Code, Array<[string, () => unknown]>> = {
   ],
 };
 
-describe("SPEC-2.0 §14", () => {
+describe("SPEC §14", () => {
   it("16 codes, all in the shared list, none of them deleted", () => {
     expect(new Set(SPEC_14).size).toBe(16);
     for (const c of SPEC_14) expect(E2EE_ERROR_CODES).toContain(c);

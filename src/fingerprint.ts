@@ -1,4 +1,4 @@
-// Safety numbers v2 (SPEC-2.0 §11): the libsignal chain of SPEC 1.x §12 over an identity digest.
+// Safety numbers v2 (SPEC §11): the libsignal chain over an identity digest.
 import { b64uDecode, concat, lp, u16be, utf8 } from "./codec.js";
 import { jcs } from "./jcs.js";
 import { ctEqual, sha256, sha512 } from "./primitives.js";
@@ -8,7 +8,7 @@ import type { SafetyNumber } from "./types.js";
 
 const LABEL = utf8("e2ee/s3/fp-id");
 
-/** SPEC 1.x §12: h = SHA-512(u16be(0) ‖ key ‖ stableId ‖ key), then h = SHA-512(h ‖ key), `iterations` hashes in all. */
+/** SPEC §11: h = SHA-512(u16be(0) ‖ key ‖ stableId ‖ key), then h = SHA-512(h ‖ key), `iterations` hashes in all. */
 export function chain(
   key: Uint8Array,
   stableId: string,
@@ -68,7 +68,7 @@ export function safetyNumber(state: unknown): SafetyNumber {
   };
 }
 
-/** Never throws. True iff the peer's payload mirrors ours (SPEC 1.x §12, version 2). */
+/** Never throws. True iff the peer's payload mirrors ours (SPEC §11, version 2). */
 export function verifySafetyNumberPayload(
   local: unknown,
   scanned: unknown,

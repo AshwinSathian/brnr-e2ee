@@ -1,4 +1,4 @@
-// SPEC-2.0 §10: withSession. The prekey is deleted only after the session that consumed it is durable,
+// SPEC §10: withSession. The prekey is deleted only after the session that consumed it is durable,
 // and a crash between the two is flushed by the next call.
 import { describe, expect, it } from "vitest";
 import { withSession } from "../src/withSession.js";

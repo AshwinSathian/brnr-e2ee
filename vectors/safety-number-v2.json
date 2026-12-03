@@ -1,5 +1,5 @@
 {
- "description": "Safety numbers v2 (SPEC-2.0 §11): idDigest per role, the SPEC 1.x §12 chain (5,200 SHA-512 iterations) over it with deviceId as stableId, Fp32 = first 32 bytes, digits30, sorted concatenation; qrPayload = u16be(2) ‖ localFp32 ‖ remoteFp32.",
+ "description": "Safety numbers v2 (SPEC §11): idDigest per role, the libsignal chain (5,200 SHA-512 iterations) over it with deviceId as stableId, Fp32 = first 32 bytes, digits30, sorted concatenation; qrPayload = u16be(2) ‖ localFp32 ‖ remoteFp32.",
  "generator": "scripts/gen-vectors.ts",
  "version": 2,
  "iterations": 5200,

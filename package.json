@@ -1,7 +1,7 @@
 {
   "name": "brnr-e2ee",
-  "version": "1.1.0",
-  "description": "End-to-end encryption for 1:1 messaging in TypeScript: X3DH, the Double Ratchet with XChaCha20-Poly1305, and Sesame-style session management.",
+  "version": "2.0.0",
+  "description": "End-to-end encryption for 1:1 conversations in TypeScript: a hybrid post-quantum handshake (X25519 + ML-KEM-1024) and the Double Ratchet with ChaCha20-Poly1305.",
   "license": "MIT",
   "author": "Ashwin Sathian <ashwinsathyan19@gmail.com>",
   "repository": {
@@ -15,13 +15,12 @@
   "keywords": [
     "e2ee",
     "end-to-end-encryption",
-    "x3dh",
+    "post-quantum",
+    "ml-kem",
+    "pqxdh",
     "double-ratchet",
-    "signal-protocol",
-    "sesame",
-    "xchacha20-poly1305",
     "x25519",
-    "ed25519",
+    "chacha20-poly1305",
     "cryptography",
     "messaging"
   ],

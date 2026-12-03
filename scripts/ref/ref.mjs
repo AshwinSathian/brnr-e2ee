@@ -1,7 +1,7 @@
-// Independent reference implementation of protocol v3, written from SPEC-2.0.md and SPEC.md (1.x) only.
+// Independent reference implementation of protocol v3, written from SPEC.md and SPEC.md (1.x) only.
 // Dev-only, never shipped. node:crypto only: X25519, HKDF/HMAC/SHA-2/SHA-3, ChaCha20-Poly1305 and
 // ML-KEM-1024 (OpenSSL 3.5). node:crypto takes no caller randomness for encapsulation, so
-// `initiateSession` takes an `encaps(kemEk, m)` callback (SPEC-2.0 §19 "Open").
+// `initiateSession` takes an `encaps(kemEk, m)` callback (SPEC §19 "Open").
 import crypto from "node:crypto";
 
 export const SUITE = "x25519-mlkem1024-chacha20poly1305-sha256-v3";
@@ -31,12 +31,12 @@ const fail = (code, why) => {
 const IN = "E2EE_INVALID_INPUT";
 const ST = "E2EE_INVALID_STATE";
 
-// ── Bytes (1.x §1) ───────────────────────────────────────────────────────────
+// ── Bytes (SPEC §1) ───────────────────────────────────────────────────────────
 export const enc = (s) => Buffer.from(s, "utf8");
 export const cat = (...xs) => Buffer.concat(xs.map((x) => Buffer.from(x)));
 export const hex = (b) => Buffer.from(b).toString("hex");
 export const b64u = (b) => Buffer.from(b).toString("base64url");
-/** Strict base64url (1.x §4.1): alphabet, no padding, canonical re-encoding. null on failure. */
+/** Strict base64url (SPEC §3.2): alphabet, no padding, canonical re-encoding. null on failure. */
 export function unb64u(s) {
   if (typeof s !== "string" || !/^[A-Za-z0-9_-]*$/.test(s)) return null;
   const b = Buffer.from(s, "base64url");
@@ -53,7 +53,7 @@ export const lp = (x) => {
   return cat(u16(x.length), x);
 };
 const zero32 = Buffer.alloc(32);
-const L = (s) => enc(`e2ee/s3/${s}`); // SPEC-2.0 §4
+const L = (s) => enc(`e2ee/s3/${s}`); // SPEC §4
 
 // ── Hashes, MAC, KDF ────────────────────────────────────────────────────────
 const digest = (alg, xs) =>
@@ -69,7 +69,7 @@ export const hkdf = (salt, ikm, info, len) =>
 export const ctEq = (a, b) =>
   a.length === b.length && crypto.timingSafeEqual(a, b);
 
-// ── X25519 (RFC 7748, through DER wrappers; 1.x §4.2) ────────────────────────
+// ── X25519 (RFC 7748, through DER wrappers; SPEC §3.3) ────────────────────────
 const X_PKCS8 = Buffer.from("302e020100300506032b656e04220420", "hex");
 const X_SPKI = Buffer.from("302a300506032b656e032100", "hex");
 const xPriv = (sk) =>
@@ -95,7 +95,7 @@ export function xDh(sk, pk) {
   if (out.every((b) => b === 0)) fail("E2EE_INVALID_KEY", "all-zero X25519");
   return out;
 }
-/** Canonical X25519 public key: bit 255 clear and u < 2^255 − 19 (1.x §4.2). */
+/** Canonical X25519 public key: bit 255 clear and u < 2^255 − 19 (SPEC §3.3). */
 export function xCanonical(pk) {
   if (pk[31] & 0x80) return false;
   if (pk[31] !== 0x7f) return true;
@@ -125,13 +125,13 @@ export function open(key, nonce, ct, aad) {
   }
 }
 
-// ── ML-KEM-1024 (FIPS 203; SPEC-2.0 §3, §19) ─────────────────────────────────
+// ── ML-KEM-1024 (FIPS 203; SPEC §3, §19) ─────────────────────────────────
 // PKCS#8 with OID 2.16.840.1.101.3.4.4.3 and private key CHOICE seed [0] IMPLICIT OCTET STRING (64).
 const KEM_PKCS8 = Buffer.from(
   "3054020100300b060960864801650304040304428040",
   "hex",
 );
-/** Counts ML-KEM operations, for the "wrong psk" negative (SPEC-2.0 §19). */
+/** Counts ML-KEM operations, for the "wrong psk" negative (SPEC §19). */
 export const kemOps = { keygen: 0, decaps: 0 };
 /** KeyGen_internal(d = seed[0..32], z = seed[32..64]) → (kemEk, dk). */
 export function kemKeyGen(seed) {
@@ -174,7 +174,7 @@ export const kemRejectKey = (z, ct) =>
 /** FIPS 203 Alg. 13 line 1, k = 4: ek ends with ρ = G(d ‖ k)[0..32]. */
 export const kemRho = (d) => sha3(512, d, [4]).subarray(0, 32);
 
-// ── JCS subset (1.x §4.6) ────────────────────────────────────────────────────
+// ── JCS subset (SPEC §3.7) ────────────────────────────────────────────────────
 export function jcsText(v) {
   if (typeof v === "string") return JSON.stringify(v);
   if (typeof v === "number") {
@@ -197,7 +197,7 @@ export function jcsText(v) {
 }
 export const jcs = (v) => enc(jcsText(v));
 
-// ── HMAC-DRBG tape (SP 800-90A §10.1.2; SPEC-2.0 §13) ───────────────────────
+// ── HMAC-DRBG tape (SP 800-90A §10.1.2; SPEC §13) ───────────────────────
 export function drbg(seedHex) {
   let K = Buffer.alloc(32);
   let V = Buffer.alloc(32, 1);
@@ -236,7 +236,7 @@ export function tape(seedHex, entries) {
   draw.at = () => i;
   return draw;
 }
-/** createE2ee's health check (1.x §15). */
+/** createE2ee's health check (SPEC §13). */
 export function healthCheck(rng) {
   const a = rng(32, "health");
   const b = rng(32, "health");
@@ -244,7 +244,7 @@ export function healthCheck(rng) {
     fail("E2EE_RNG_UNAVAILABLE");
 }
 
-// ── Field rules (1.x §4, SPEC-2.0 §3) ────────────────────────────────────────
+// ── Field rules (SPEC §3) ────────────────────────────────────────
 const isPlain = (o) =>
   o !== null &&
   typeof o === "object" &&
@@ -284,7 +284,7 @@ function int(x, lo, hi, code, what = "integer") {
   if (!Number.isSafeInteger(x) || Object.is(x, -0) || x < lo || x > hi)
     fail(code, what);
 }
-/** 1.x §4.5. Returns ms, or null. */
+/** SPEC §3.6. Returns ms, or null. */
 export function tsMs(s) {
   const m =
     typeof s === "string" &&
@@ -313,13 +313,13 @@ const parseJson = (raw, code) => {
     return fail(code, "JSON syntax");
   }
 };
-/** SPEC-2.0 §3 "String input": wire text over MAX_WIRE_BYTES UTF-16 code units is refused before JSON.parse. */
+/** SPEC §3 "String input": wire text over MAX_WIRE_BYTES UTF-16 code units is refused before JSON.parse. */
 const parseWireText = (raw) => {
   if (raw.length > MAX_WIRE_BYTES) fail(IN, "text over MAX_WIRE_BYTES");
   return parseJson(raw, IN);
 };
 
-// ── Padding (1.x §7.5) ───────────────────────────────────────────────────────
+// ── Padding (SPEC §7.5) ───────────────────────────────────────────────────────
 export function pad(p) {
   if (p.length > MAX_PLAINTEXT_BYTES) fail("E2EE_PLAINTEXT_TOO_LARGE");
   const B = BUCKETS.find((b) => b >= 4 + p.length);
@@ -334,7 +334,7 @@ export function unpad(b) {
   return b.subarray(4, 4 + len);
 }
 
-// ── Wire structs (SPEC-2.0 §3, §5.2, §6.1, §7.3; 1.x §4.7) ───────────────────
+// ── Wire structs (SPEC §3, §5.2, §6.1, §7.3; SPEC §3.8) ───────────────────
 function checkHandshake(h, code) {
   shape(
     h,
@@ -411,7 +411,7 @@ export function parseBundle(raw) {
   return b;
 }
 
-// ── Key structs (SPEC-2.0 §5.1; state rules) ────────────────────────────────
+// ── Key structs (SPEC §5.1; state rules) ────────────────────────────────
 function parseIdentity(d) {
   if (!isPlain(d)) fail(ST, "identity");
   if (d.v !== 3) fail("E2EE_UNSUPPORTED_VERSION");
@@ -455,7 +455,7 @@ export function generateIdentity(deviceId, { rng }) {
   const seed = rng(32, "seed");
   return { v: 3, deviceId, boxPk: b64u(xPub(seed)), boxSk: b64u(seed) };
 }
-/** SPEC-2.0 §5.1: conversationId, then prekeyId, are validated before any draw. */
+/** SPEC §5.1: conversationId, then prekeyId, are validated before any draw. */
 export function generatePrekey({ conversationId, prekeyId }, { rng, now }) {
   const t = readClock(now);
   id(conversationId, IN, "conversationId");
@@ -490,7 +490,7 @@ export function buildBundle({ device, prekey }) {
   };
 }
 
-// ── Invite (SPEC-2.0 §5.3) ──────────────────────────────────────────────────
+// ── Invite (SPEC §5.3) ──────────────────────────────────────────────────
 export const commitmentPreimage = (conversationId, b) =>
   cat(
     L("invite"),
@@ -529,7 +529,7 @@ export function verifyBundle({ conversationId, bundle, commitment }) {
   }
 }
 
-// ── Handshake (SPEC-2.0 §6) ─────────────────────────────────────────────────
+// ── Handshake (SPEC §6) ─────────────────────────────────────────────────
 export const tagKey = (psk) => hkdf(zero32, psk, L("psk-tag"), 32);
 export const pskTagInput = (conversationId, h) =>
   cat(
@@ -560,7 +560,7 @@ export const x3dhIkm = (dh1, dh2, dh3, ss, psk) =>
 export const prekeyDigest = (prekeyId, prekeyPk, kemEk) =>
   sha256(u32(prekeyId), prekeyPk, sha256(kemEk));
 
-// ── Double Ratchet KDFs and message key (SPEC-2.0 §7.1, §7.3) ───────────────
+// ── Double Ratchet KDFs and message key (SPEC §7.1, §7.3) ───────────────
 export function kdfRk(rk, dhOut) {
   const o = hkdf(rk, dhOut, L("rk"), 64);
   return [o.subarray(0, 32), o.subarray(32)];
@@ -579,13 +579,13 @@ export const aadOf = (m) =>
     header: m.header,
     handshake: m.handshake,
   });
-/** IK_A ‖ IK_B: initiator box key first (SPEC-2.0 §7.3). */
+/** IK_A ‖ IK_B: initiator box key first (SPEC §7.3). */
 const iks = (S) =>
   S.role === "initiator"
     ? [unb64u(S.selfBoxPk), unb64u(S.peerBoxPk)]
     : [unb64u(S.peerBoxPk), unb64u(S.selfBoxPk)];
 
-// ── Session state (SPEC-2.0 §9) ─────────────────────────────────────────────
+// ── Session state (SPEC §9) ─────────────────────────────────────────────
 const STATE_REQ = [
   "v",
   "suite",
@@ -716,7 +716,7 @@ function upkeep(S, nowMs) {
   }
 }
 
-// ── initiateSession (SPEC-2.0 §6.3) ─────────────────────────────────────────
+// ── initiateSession (SPEC §6.3) ─────────────────────────────────────────
 /** `encaps(kemEk, m)` returns `{ kemCt, SS }` for FIPS 203 Encaps_internal(kemEk, m). */
 export function initiateSession(
   { conversationId, self, peerBundle, commitment, psk },
@@ -814,7 +814,7 @@ export function initiateSession(
   };
 }
 
-// ── acceptSession (SPEC-2.0 §6.4) ───────────────────────────────────────────
+// ── acceptSession (SPEC §6.4) ───────────────────────────────────────────
 export function acceptSession(
   { conversationId, self, message, lookupPrekey },
   { now },
@@ -887,7 +887,7 @@ export function acceptSession(
   return { state, trace: { SS, SK, DH1, DH2, DH3, info } };
 }
 
-// ── encrypt (SPEC-2.0 §7.6, 1.x §7.6) ───────────────────────────────────────
+// ── encrypt (SPEC §7.6) ───────────────────────────────────────
 const adMatches = (ad, S, sender, recipient) => {
   try {
     return (
@@ -925,7 +925,7 @@ export function encrypt({ state, plaintext, ad }, { rng, now }) {
   return { state: S, message: m, trace: { mk, adHash: ah, messageKey: key } };
 }
 
-// ── decrypt (SPEC-2.0 §7.7, 1.x §7.6 step 5) ────────────────────────────────
+// ── decrypt (SPEC §7.7, SPEC §7.6 step 5) ────────────────────────────────
 export function decrypt({ state, message, expectedAd }, { rng, now }) {
   const t = readClock(now);
   const iso = new Date(t).toISOString();
@@ -971,7 +971,7 @@ export function decrypt({ state, message, expectedAd }, { rng, now }) {
     if (S.prevRemoteDh.includes(dh) || (dh !== S.dhr && group))
       fail("E2EE_DUPLICATE_MESSAGE"); // 5.3
     if (dh !== S.dhr) {
-      // 5.4, changed by SPEC-2.0 §7.7 step 4: a pn gap over MAX_SKIP abandons the old chain's keys.
+      // 5.4, changed by SPEC §7.7 step 4: a pn gap over MAX_SKIP abandons the old chain's keys.
       if (pn - S.nr <= MAX_SKIP) skip(pn);
       if (S.dhr !== undefined)
         S.prevRemoteDh = [...S.prevRemoteDh, S.dhr].slice(-MAX_PREV_REMOTE_DH);
@@ -1006,7 +1006,7 @@ export function decrypt({ state, message, expectedAd }, { rng, now }) {
   return { state: S, plaintext, messageKey: b64u(key), trace };
 }
 
-// ── Safety numbers v2 (SPEC-2.0 §11, 1.x §12) ───────────────────────────────
+// ── Safety numbers v2 (SPEC §11) ───────────────────────────────
 export function fingerprintChain(key, stableId) {
   let h = sha512(u16(0), key, enc(stableId), key);
   for (let i = 1; i < FINGERPRINT_ITERATIONS; i++) h = sha512(h, key);
@@ -1071,7 +1071,7 @@ export function verifySafetyNumberPayload(local, scanned) {
   }
 }
 
-// ── Report disclosure (SPEC-2.0 §12, 1.x §14) ───────────────────────────────
+// ── Report disclosure (SPEC §12) ───────────────────────────────
 export function verifyReportDisclosureItem(item) {
   try {
     shape(item, ["envelopeId", "message", "messageKey", "plaintext"], [], IN);

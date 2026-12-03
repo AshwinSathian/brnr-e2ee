@@ -34,7 +34,7 @@ const noRng = () => {
 const seedOf = (name) => hex(Buffer.concat([enc(`vector-v3/${name}`)], 32));
 const at = (iso) => () => new Date(R.tsMs(iso));
 
-/** A party: health check and identity from its tape (SPEC-2.0 §13). */
+/** A party: health check and identity from its tape (SPEC §13). */
 class Party {
   constructor(p) {
     this.name = p.name;
@@ -53,7 +53,7 @@ class Party {
 }
 
 /**
- * The `encaps` callback (SPEC-2.0 §19 "Open"): node:crypto cannot encapsulate with a given m, so kemCt
+ * The `encaps` callback (SPEC §19 "Open"): node:crypto cannot encapsulate with a given m, so kemCt
  * is taken from the vector and checked: Decaps(dk, kemCt) must equal G(m ‖ H(ek))[0..32], which is
  * computed with SHA3 and not node's KEM. Equality means kemCt = Encaps_internal(ek, m) (decapsulation
  * re-encrypts and would otherwise return J(z ‖ c)).

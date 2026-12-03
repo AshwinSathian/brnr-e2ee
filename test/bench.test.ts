@@ -1,4 +1,4 @@
-// SPEC-2.0 §15 counted-operation budget, and a wall-clock gate.
+// SPEC §15 counted-operation budget, and a wall-clock gate.
 // BENCH_RECORD=1 npx vitest run test/bench.test.ts   re-records the wall-clock baseline (owner's laptop).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -53,7 +53,7 @@ function founding() {
   return { accept };
 }
 
-describe("SPEC-2.0 §15 budget", () => {
+describe("SPEC §15 budget", () => {
   it("accept + worst-case decrypt: 2,004 KDF_CK, 5 HKDF, 7 X25519, 1 keygen, 1 decaps, 1 AEAD", () => {
     const { a, b, worst } = worstCase();
     const { accept } = founding();

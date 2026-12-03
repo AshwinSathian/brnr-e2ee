@@ -1,4 +1,4 @@
-// SPEC-2.0 §6: the hybrid PQXDH handshake. Values are recomputed here from the spec text, not from the
+// SPEC §6: the hybrid PQXDH handshake. Values are recomputed here from the spec text, not from the
 // code under test, and every check of §6.3 and §6.4 is hit in its own order.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
@@ -300,7 +300,7 @@ describe("initiateSession (§6.3)", () => {
       () => initiate({ peerBundle: { ...bundle, v: 2 }, psk: "x" }),
       "E2EE_INVALID_INPUT",
     );
-    // SPEC 1.x §4.8: plain parameters (commitment, psk) are checked in signature order before step 1
+    // SPEC §3.9: plain parameters (commitment, psk) are checked in signature order before step 1
     // parses the wire bundle. A well-formed commitment that doesn't match is IDENTITY_MISMATCH (above).
     for (const bad of ["x", b64uEncode(new Uint8Array(31)), 7, null]) {
       const [t, k] = [tape.length, kemOps()];
@@ -510,7 +510,7 @@ describe("acceptSession (§6.4)", () => {
           () => accept(message(), { lookupPrekey: () => p }),
           "E2EE_INVALID_STATE",
         );
-      // SPEC 1.x §4.7 rule order: a record without v fails the version rule first.
+      // SPEC §3.8 rule order: a record without v fails the version rule first.
       expectCode(
         () => accept(message(), { lookupPrekey: () => ({}) }),
         "E2EE_UNSUPPORTED_VERSION",
@@ -548,7 +548,7 @@ describe("acceptSession (§6.4)", () => {
     });
 
     it("6. a wrong kemCt under a valid tag: implicit rejection, a candidate with a key nobody shares", () => {
-      // An invite holder can forge this. ML-KEM must not report it (SPEC-2.0 §3); the first decrypt fails.
+      // An invite holder can forge this. ML-KEM must not report it (SPEC §3); the first decrypt fails.
       const ct = raw(hs.kemCt);
       ct[100]! ^= 1;
       const body = { ...hs, kemCt: b64uEncode(ct) };

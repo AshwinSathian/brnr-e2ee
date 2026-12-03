@@ -1,5 +1,5 @@
 {
- "description": "RFC 8785 subset (SPEC 1.x §4.6) and raw-bytes ordering (SPEC 1.x §1)",
+ "description": "RFC 8785 subset (SPEC §3.7) and raw-bytes ordering (SPEC §1)",
  "cases": [
   {
    "input": {

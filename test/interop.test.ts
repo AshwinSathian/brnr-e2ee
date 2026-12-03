@@ -1,4 +1,4 @@
-// Interop between two independent implementations of SPEC-2.0: the library and scripts/ref/ref.mjs
+// Interop between two independent implementations of SPEC: the library and scripts/ref/ref.mjs
 // (written from the spec text alone, node:crypto only). Random schedules of sends, drops, reordering and
 // state reloads, in both roles: every delivered message must decrypt to what was sent, and each side's
 // serialized state must survive a parse and re-serialise by the other implementation unchanged.
@@ -264,7 +264,7 @@ function run(libIsCreator: boolean, ops: Op[], tag: string): number {
   return delivered;
 }
 
-// Node 22 (OpenSSL 3.0) has no ML-KEM; the reference needs it (SPEC-2.0 §19).
+// Node 22 (OpenSSL 3.0) has no ML-KEM; the reference needs it (SPEC §19).
 const hasNodeMlKem = (() => {
   try {
     generateKeyPairSync("ml-kem-1024" as never);
@@ -274,45 +274,42 @@ const hasNodeMlKem = (() => {
   }
 })();
 
-describe.skipIf(!hasNodeMlKem)(
-  "interop: library ↔ scripts/ref (SPEC-2.0)",
-  () => {
-    for (const libIsCreator of [true, false]) {
-      it(`random schedules, library as ${libIsCreator ? "creator (responder)" : "joiner (initiator)"}`, () => {
-        let n = 0;
-        let total = 0;
-        fc.assert(
-          fc.property(fc.array(op, { minLength: 1, maxLength: 40 }), (ops) => {
-            try {
-              total += run(
-                libIsCreator,
-                // The founding message always arrives first, so every run delivers at least once and the
-                // creator has a session to answer from; later sends, drops and reorders are random.
-                [
-                  { k: "send", from: 0, pt: Uint8Array.of(1) },
-                  { k: "deliver", to: 1, pick: 0 },
-                  ...ops,
-                ],
-                `${libIsCreator}-${n++}`,
-              );
-            } catch (e) {
-              if (e instanceof E2eeError)
-                throw new Error(`library: ${e.code}: ${e.message}`, {
-                  cause: e,
-                });
-              throw e;
-            }
-          }),
-          { numRuns: Math.max(5, Math.floor(RUNS / 40)) },
-        );
-        expect(total).toBeGreaterThanOrEqual(n);
-      });
-    }
-  },
-);
+describe.skipIf(!hasNodeMlKem)("interop: library ↔ scripts/ref (SPEC)", () => {
+  for (const libIsCreator of [true, false]) {
+    it(`random schedules, library as ${libIsCreator ? "creator (responder)" : "joiner (initiator)"}`, () => {
+      let n = 0;
+      let total = 0;
+      fc.assert(
+        fc.property(fc.array(op, { minLength: 1, maxLength: 40 }), (ops) => {
+          try {
+            total += run(
+              libIsCreator,
+              // The founding message always arrives first, so every run delivers at least once and the
+              // creator has a session to answer from; later sends, drops and reorders are random.
+              [
+                { k: "send", from: 0, pt: Uint8Array.of(1) },
+                { k: "deliver", to: 1, pick: 0 },
+                ...ops,
+              ],
+              `${libIsCreator}-${n++}`,
+            );
+          } catch (e) {
+            if (e instanceof E2eeError)
+              throw new Error(`library: ${e.code}: ${e.message}`, {
+                cause: e,
+              });
+            throw e;
+          }
+        }),
+        { numRuns: Math.max(5, Math.floor(RUNS / 40)) },
+      );
+      expect(total).toBeGreaterThanOrEqual(n);
+    });
+  }
+});
 
 describe.skipIf(!hasNodeMlKem)(
-  "interop: a pn gap over MAX_SKIP (SPEC-2.0 §7.7 step 4)",
+  "interop: a pn gap over MAX_SKIP (SPEC §7.7 step 4)",
   () => {
     for (const libIsCreator of [true, false]) {
       it(`abandons the old chain and heals, library as ${libIsCreator ? "creator" : "joiner"}`, () => {

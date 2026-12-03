@@ -1,5 +1,5 @@
 /**
- * brnr-e2ee public API. Every name exported here is listed in SPEC-2.0.md and
+ * brnr-e2ee public API. Every name exported here is listed in SPEC.md and
  * imported by test/api.types.test.ts. Nothing else is public.
  */
 

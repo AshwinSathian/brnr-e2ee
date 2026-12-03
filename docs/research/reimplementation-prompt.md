@@ -1,5 +1,7 @@
 # Prompt: implement brnr-e2ee 2.0
 
+> 2026-12-04: `SPEC-2.0.md` has since been merged into [`SPEC.md`](../../SPEC.md) and deleted. Its section numbers are unchanged, so the citations below still point at the right sections of SPEC.md.
+
 Paste everything below the line into a new Claude Code session opened in this repository.
 
 ---

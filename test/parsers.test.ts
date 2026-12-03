@@ -1,5 +1,5 @@
 // Property tests for the v3 bundle parser (ported from 1.x test/security/parsers.test.ts): any input either
-// parses to a bundle that round-trips, or throws E2eeError with one of the codes SPEC-2.0 §14 allows.
+// parses to a bundle that round-trips, or throws E2eeError with one of the codes SPEC §14 allows.
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { E2eeError } from "../src/errors.js";

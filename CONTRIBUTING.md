@@ -6,7 +6,7 @@ For anything security-related, follow [SECURITY.md](SECURITY.md) instead of open
 
 ## Before you start
 
-[SPEC.md](SPEC.md) is normative. The code implements the spec, not the other way round, so a change to protocol behaviour starts as a change to SPEC.md. If you want to propose one, open an issue first and say what problem it solves. Anything that changes bytes on the wire needs a new suite id ([SPEC §18](SPEC.md#18-versioning)), which is a big change for every app that uses the library.
+[SPEC.md](SPEC.md) is normative. The code implements the spec, not the other way round, so a change to protocol behaviour starts as a change to SPEC.md. If you want to propose one, open an issue first and say what problem it solves. Anything that changes bytes on the wire needs a new suite id and a new major version ([SPEC §17](SPEC.md#17-versioning)), which is a big change for every app that uses the library.
 
 Bug fixes, tests, docs and tooling don't need an issue first.
 
@@ -39,7 +39,7 @@ To run every check before each push, turn on the hook: `git config core.hooksPat
 ## Pull requests
 
 - Keep each PR to one change, with a test that fails without it.
-- Don't add a runtime dependency. The four that exist are an allowlist enforced by `scripts/check-deps.mjs`.
+- Don't add a runtime dependency. The five that exist are an allowlist enforced by `scripts/check-deps.mjs`.
 - If you change a vector, regenerate it with `npm run vectors:gen` and say why in the PR. Vectors are a contract with other implementations.
 - If you change behaviour that SPEC.md describes, change SPEC.md and, where it applies, `scripts/ref/` in the same PR.
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).

@@ -1,4 +1,4 @@
-// withSession (SPEC-2.0 §10): lock, load, flush a crash leftover, run fn, persist, delete the prekey.
+// withSession (SPEC §10): lock, load, flush a crash leftover, run fn, persist, delete the prekey.
 import { isOpaqueId } from "./codec.js";
 import { fail } from "./errors.js";
 import type { E2ee, KeyStore, SessionState, WithSessionFn } from "./types.js";
@@ -55,7 +55,7 @@ export async function withSession<T>(
       typeof out === "object" && out !== null
         ? (Object.getPrototypeOf(out) as unknown)
         : undefined;
-    // A plain object only (SPEC 1.x §4.8): prototype Object.prototype or null.
+    // A plain object only (SPEC §3.9): prototype Object.prototype or null.
     if (proto !== Object.prototype && proto !== null)
       return fail("E2EE_INVALID_INPUT", "fn must return { state, result }");
     const o = out as { state?: SessionState | null; result: T };

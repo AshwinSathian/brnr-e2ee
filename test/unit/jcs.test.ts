@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson, jcs } from "../../src/jcs.js";
 import { expectCode, toHex } from "../helpers.js";
 
-describe("JCS subset (SPEC §4.6, RFC 8785)", () => {
+describe("JCS subset (SPEC §3.7, RFC 8785)", () => {
   it("RFC 8785 §3.2.2.2 string serialisation", () => {
     const s = String.fromCharCode(
       0x20ac,

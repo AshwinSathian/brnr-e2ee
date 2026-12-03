@@ -1,4 +1,4 @@
-// Strict parsing (SPEC §4.7, §4.8) and the zod building blocks shared by every struct version.
+// Strict parsing (SPEC §3.8, §3.9) and the zod building blocks shared by every struct version.
 import { z } from "zod";
 import {
   b64uDecode,
@@ -17,7 +17,7 @@ export const invalidCode = (kind: Kind) =>
 
 export const b64 = (len: number) =>
   z.string().refine((s) => b64uDecode(s, len) !== null, `base64url(${len})`);
-/** An X25519 public key: base64url of 32 bytes, canonical (SPEC §4.2). */
+/** An X25519 public key: base64url of 32 bytes, canonical (SPEC §3.3). */
 export const xpk = z
   .string()
   .refine((s) => decodeX25519Pk(s) !== null, "X25519 public key");
@@ -26,7 +26,7 @@ export const stamp = z.string().refine(isTimestamp, "timestamp");
 export const int = (lo: number, hi: number = MAX_INT) =>
   z.number().refine((x) => isIntIn(x, lo, hi), `integer in [${lo}, ${hi}]`);
 
-/** SPEC §4.8: the prototype is Object.prototype or null (a throwing Proxy trap is caught by parseStrict). */
+/** SPEC §3.9: the prototype is Object.prototype or null (a throwing Proxy trap is caught by parseStrict). */
 export function isPlainObject(v: unknown): v is Record<string, unknown> {
   if (typeof v !== "object" || v === null) return false;
   const proto = Object.getPrototypeOf(v) as unknown;
@@ -49,15 +49,15 @@ interface ParseRules {
     of: (o: Record<string, unknown>) => unknown[];
     known: readonly unknown[];
   };
-  /** Size caps checked after rule 3 and before the schema walks the input (SPEC §4.7). */
+  /** Size caps checked after rule 3 and before the schema walks the input (SPEC §3.8). */
   pre?: (o: Record<string, unknown>) => void;
 }
 
-/** A schema, or a choice of schema made from the input after rule 3 (suite-specific shapes, SPEC §6.1). */
+/** A schema, or a choice of schema made from the input after rule 3 (suite-specific shapes, SPEC §3.8). */
 type SchemaFor<T> =
   z.ZodType<T> | ((o: Record<string, unknown>) => z.ZodType<T>);
 
-/** SPEC §4.7 rules 0-4, first failure wins. */
+/** SPEC §3.8 rules 0-4, first failure wins. */
 export function parseStrict<T>(
   schema: SchemaFor<T>,
   input: unknown,
@@ -68,7 +68,7 @@ export function parseStrict<T>(
     return parseRules(schema, input, kind, rules);
   } catch (e) {
     if (e instanceof E2eeError) throw e;
-    // A getter or Proxy on caller input threw while being read (SPEC §4.8).
+    // A getter or Proxy on caller input threw while being read (SPEC §3.9).
     return fail(invalidCode(kind), "input could not be read");
   }
 }
@@ -99,13 +99,13 @@ function parseRules<T>(
       kind === "wire" ? { path } : undefined,
     );
   }
-  // zod reads nested fields through the prototype chain, so check them here (SPEC §4.8).
+  // zod reads nested fields through the prototype chain, so check them here (SPEC §3.9).
   if (!plainDeep(input))
     fail(invalidCode(kind), "nested struct is not a plain object");
   return r.data;
 }
 
-/** Copies the named fields of a caller's parameter object; a throwing getter → E2EE_INVALID_INPUT (SPEC §4.8). */
+/** Copies the named fields of a caller's parameter object; a throwing getter → E2EE_INVALID_INPUT (SPEC §3.9). */
 export function readParams<K extends string>(
   params: unknown,
   keys: readonly K[],
@@ -120,7 +120,7 @@ export function readParams<K extends string>(
   return out;
 }
 
-/** Accepts a parsed object or its JSON text (SPEC §4.7, "String input"). */
+/** Accepts a parsed object or its JSON text (SPEC §3.8, "String input"). */
 export function fromJsonText(
   raw: unknown,
   code: "E2EE_INVALID_INPUT" | "E2EE_INVALID_STATE",
