@@ -1,34 +1,61 @@
-// Double Ratchet KDFs, message key, AAD and padding (SPEC §7.1, §7.4, §7.5).
+// v3 Double Ratchet KDFs, message key and AAD (SPEC-2.0 §7.1, §7.3).
 import { b64uDecode, concat, u32be, utf8 } from "./codec.js";
 import { fail } from "./errors.js";
 import { jcs } from "./jcs.js";
 import { hkdfSha256, hmacSha256, ops, sha256 } from "./primitives.js";
-import { BUCKETS, SUITE_V2 } from "./schemas.js";
-import type { AssociatedData, HandshakeV2, MessageHeader } from "./types.js";
-import type { SuiteId } from "./constants.js";
+import { LIMITS } from "./constants.js";
+import type { AssociatedData, Handshake, MessageHeader } from "./types.js";
 
-const LABEL_RK = utf8("e2ee/v2/rk");
-const LABEL_MK = utf8("e2ee/v2/mk");
-const LABEL_RK_S2 = utf8("e2ee/s2/rk");
-const LABEL_MK_S2 = utf8("e2ee/s2/mk");
-const ZERO32 = new Uint8Array(32);
-const ONE = Uint8Array.of(1);
-const TWO = Uint8Array.of(2);
+const LABEL_RK = utf8("e2ee/s3/rk");
 
-/** KDF_RK(rk, dh) = HKDF(salt = rk, ikm = dh, "e2ee/v2/rk" (v1) or "e2ee/s2/rk" (v2), 64) split in two. */
+/** KDF_RK(rk, dh) = HKDF(salt = rk, ikm = dh, "e2ee/s3/rk", 64), split 32 | 32. */
 export function kdfRk(
   rk: Uint8Array,
   dhOut: Uint8Array,
-  suite: SuiteId,
 ): [Uint8Array, Uint8Array] {
-  const out = hkdfSha256(
-    rk,
-    dhOut,
-    suite === SUITE_V2 ? LABEL_RK_S2 : LABEL_RK,
-    64,
-  );
+  const out = hkdfSha256(rk, dhOut, LABEL_RK, 64);
   return [out.slice(0, 32), out.slice(32, 64)];
 }
+
+const LABEL_MK = utf8("e2ee/s3/mk");
+const ZERO32 = new Uint8Array(32);
+
+/** mk' = HKDF(0^32, mk, "e2ee/s3/mk" ‖ SHA-256(JCS(ad) ‖ IK_A ‖ IK_B), 32) (§7.3). */
+export function messageKey(
+  mk: Uint8Array,
+  ad: AssociatedData,
+  ikA: string,
+  ikB: string,
+): Uint8Array {
+  const adHash = sha256(
+    concat(
+      jcs(ad),
+      b64uDecode(ikA) as Uint8Array,
+      b64uDecode(ikB) as Uint8Array,
+    ),
+  );
+  return hkdfSha256(ZERO32, mk, concat(LABEL_MK, adHash), 32);
+}
+
+/** aad = JCS({ v, suite, ad, header, handshake? }) (§7.3). */
+export const aadOf = (m: {
+  v: 3;
+  suite: string;
+  ad: AssociatedData;
+  header: MessageHeader;
+  handshake?: Handshake | undefined;
+}): Uint8Array =>
+  jcs({
+    v: m.v,
+    suite: m.suite,
+    ad: m.ad,
+    header: m.header,
+    ...(m.handshake === undefined ? {} : { handshake: m.handshake }),
+  });
+
+// KDF_CK and padding are SPEC 1.x §7.1 and §7.5, unchanged.
+const ONE = Uint8Array.of(1);
+const TWO = Uint8Array.of(2);
 
 /** KDF_CK(ck) → (ck', mk). */
 export function kdfCk(ck: Uint8Array): [Uint8Array, Uint8Array] {
@@ -36,40 +63,8 @@ export function kdfCk(ck: Uint8Array): [Uint8Array, Uint8Array] {
   return [hmacSha256(ck, TWO), hmacSha256(ck, ONE)];
 }
 
-/**
- * mk' = HKDF(0^32, mk, label ‖ SHA-256(JCS(ad) ‖ keys), 32), where the label follows ad.suite and
- * keys are IK_A ‖ IK_B (v1) or IK_A ‖ IK_B ‖ ED_A ‖ ED_B (v2), base64url here.
- */
-export function messageKey(
-  mk: Uint8Array,
-  ad: AssociatedData,
-  keys: readonly string[],
-): Uint8Array {
-  const adHash = sha256(
-    concat(jcs(ad), ...keys.map((k) => b64uDecode(k) as Uint8Array)),
-  );
-  const label = ad.suite === SUITE_V2 ? LABEL_MK_S2 : LABEL_MK;
-  return hkdfSha256(ZERO32, mk, concat(label, adHash), 32);
-}
-
-/** aad = JCS({ v, suite, ad, header, handshake? }). */
-export const aadOf = (m: {
-  v: 2;
-  suite: SuiteId;
-  ad: AssociatedData;
-  header: MessageHeader;
-  handshake?: HandshakeV2 | undefined;
-}): Uint8Array =>
-  jcs({
-    v: m.v,
-    suite: m.suite,
-    ad: m.ad,
-    header: m.header,
-    handshake: m.handshake,
-  });
-
 const bucketFor = (n: number): number | undefined =>
-  BUCKETS.find((b) => b >= n);
+  LIMITS.PADDING_BUCKETS.find((b) => b >= n);
 
 /** pad(p) = u32be(len) ‖ p ‖ 0^(B − 4 − len). No bucket fits a plaintext over 8,192 bytes. */
 export function pad(p: Uint8Array): Uint8Array {

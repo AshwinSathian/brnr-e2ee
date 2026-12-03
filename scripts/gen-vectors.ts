@@ -18,12 +18,12 @@ for (const [name, text] of Object.entries(files)) {
       /* missing */
     }
     if (cur !== text) {
-      console.error(`vectors: ${name} does not reproduce byte for byte`);
+      console.error(`vectors v3: ${name} does not reproduce byte for byte`);
       bad++;
     }
   } else writeFileSync(url, text);
 }
 if (bad) process.exit(1);
 console.log(
-  `vectors: ${Object.keys(files).length} files ${check ? "reproduce byte for byte" : "written"}`,
+  `vectors v3: ${Object.keys(files).length} files ${check ? "reproduce byte for byte" : "written"}`,
 );

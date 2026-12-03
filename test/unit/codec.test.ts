@@ -52,8 +52,6 @@ describe("integers and lp", () => {
   it("encodes big-endian", () => {
     expect(toHex(c.u16be(0x1234))).toBe("1234");
     expect(toHex(c.u32be(0xdeadbeef))).toBe("deadbeef");
-    expect(toHex(c.u64be(2 ** 53 - 1))).toBe("001fffffffffffff");
-    expect(toHex(c.u64be(0x0102030405))).toBe("0000000102030405");
     expect(toHex(c.lp(Uint8Array.of(1, 2, 3)))).toBe("0003010203");
     expect(() => c.lp(new Uint8Array(65536))).toThrow();
   });
@@ -81,13 +79,6 @@ describe("ids (SPEC §4.3)", () => {
     expect(c.isOpaqueId("x".repeat(128))).toBe(true);
     for (const s of ["", "x".repeat(129), "a b", "é", "a/b", 5])
       expect(c.isOpaqueId(s)).toBe(false);
-  });
-  it("stable ids", () => {
-    expect(c.isStableId("+14152222222")).toBe(true);
-    expect(c.isStableId("é".repeat(128))).toBe(true);
-    expect(c.isStableId("é".repeat(129))).toBe(false);
-    expect(c.isStableId("")).toBe(false);
-    expect(c.isStableId("\ud800")).toBe(false);
   });
 });
 

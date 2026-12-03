@@ -1,231 +1,103 @@
-// Key generation, signed prekeys and device bundles (SPEC §5.1-§5.4).
-import { SUITES } from "./constants.js";
+// Identities, prekeys and bundles (SPEC-2.0 §5.1, §5.2).
 import {
   b64uDecode,
   b64uEncode,
-  concat,
-  lp,
-  ms,
-  u32be,
-  u64be,
-  utf8,
+  isIntIn,
+  isOpaqueId,
+  MAX_INT,
 } from "./codec.js";
 import { checkDistinct, type Ctx } from "./context.js";
 import { fail } from "./errors.js";
-import { jcs } from "./jcs.js";
-import {
-  ed25519PublicKey,
-  ed25519PublicKeyValid,
-  ed25519Sign,
-  ed25519Verify,
-  x25519PublicKey,
-} from "./primitives.js";
-import {
-  accountSchema,
-  bundleSchema,
-  deviceSchema,
-  fromJsonText,
-  int,
-  otpSchema,
-  parseStrict,
-  readParams,
-  spkSchema,
-  tryParse,
-  suiteList,
-} from "./schemas.js";
-import { isOpaqueId, isIntIn, MAX_INT } from "./codec.js";
-import type {
-  AccountIdentityKeyPair,
-  DeviceBundleV2,
-  DeviceIdentityKeyPair,
-  OneTimePrekeyPair,
-  SignedPrekeyPair,
-} from "./types.js";
+import { fromJsonText, parseStrict, readParams } from "./parse.js";
+import { kemEkValid, kemKeygen, x25519PublicKey } from "./primitives.js";
+import { LIMITS, SUITE, SUITES } from "./constants.js";
+import { bundleSchema, identitySchema, prekeySchema } from "./schemas.js";
+import type { Bundle, DeviceIdentity, Prekey } from "./types.js";
 
 /** Decode a field that a schema already validated. */
 export const raw = (s: string): Uint8Array => b64uDecode(s) as Uint8Array;
 
-const LABEL_BOXPK = utf8("e2ee/v2/boxpk");
-const LABEL_SPK = utf8("e2ee/v2/spk");
+export const parseIdentity = (x: unknown): DeviceIdentity =>
+  parseStrict(identitySchema, x, "state", { v: 3 });
 
-/** SPEC §4.2: Ed25519 point check → E2EE_INVALID_KEY. */
-export function checkEd25519(pk: string): void {
-  if (!ed25519PublicKeyValid(raw(pk)))
-    fail("E2EE_INVALID_KEY", "invalid Ed25519 public key");
+export const parsePrekey = (x: unknown): Prekey =>
+  parseStrict(prekeySchema, x, "state", { v: 3 });
+
+/**
+ * Wire JSON text, refused before JSON.parse when longer than MAX_WIRE_BYTES. A string's UTF-16 length
+ * never exceeds its UTF-8 byte length, so this never refuses text that fits.
+ */
+export function fromWireText(x: unknown): unknown {
+  if (typeof x === "string" && x.length > LIMITS.MAX_WIRE_BYTES)
+    fail("E2EE_INVALID_INPUT", "wire text over MAX_WIRE_BYTES");
+  return fromJsonText(x, "E2EE_INVALID_INPUT");
 }
 
-export function parseAccount(x: unknown): AccountIdentityKeyPair {
-  const a = parseStrict(accountSchema, x, "state", { v: 1 });
-  checkEd25519(a.signPk);
-  return a;
-}
-
-export function parseDevice(x: unknown): DeviceIdentityKeyPair {
-  const d = parseStrict(deviceSchema, x, "state", { v: 1 });
-  checkEd25519(d.signPk);
-  return d;
-}
-
-export const parseSpk = (x: unknown): SignedPrekeyPair =>
-  parseStrict(spkSchema, x, "state", { v: 1 });
-
-export const parseOtp = (x: unknown): OneTimePrekeyPair =>
-  parseStrict(otpSchema, x, "state", { v: 1 });
-
-export const parseBundle = (x: unknown): DeviceBundleV2 =>
-  parseStrict(bundleSchema, fromJsonText(x, "E2EE_INVALID_INPUT"), "wire", {
-    v: 2,
+/** SPEC-2.0 §5.2: strict parse, then the FIPS 203 §7.2 check on kemEk → E2EE_INVALID_KEY. */
+export function parseBundle(x: unknown): Bundle {
+  const b = parseStrict(bundleSchema, fromWireText(x), "wire", {
+    v: 3,
+    suites: { of: (o) => [o["suite"]], known: SUITES },
   });
-
-export const boxPkSigPayload = (deviceId: string, boxPk: string): Uint8Array =>
-  concat(LABEL_BOXPK, lp(utf8(deviceId)), raw(boxPk));
-
-export const spkSigPayload = (
-  deviceId: string,
-  spkId: number,
-  spkPk: string,
-  createdAt: string,
-  suites: string[],
-): Uint8Array =>
-  concat(
-    LABEL_SPK,
-    lp(utf8(deviceId)),
-    u32be(spkId),
-    raw(spkPk),
-    u64be(ms(createdAt)),
-    lp(jcs(suites)),
-  );
-
-export function generateAccountIdentity(ctx: Ctx): AccountIdentityKeyPair {
-  const seed = ctx.draw(32, "seed");
-  return {
-    v: 1,
-    signPk: b64uEncode(ed25519PublicKey(seed)),
-    signSk: b64uEncode(seed),
-  };
-}
-
-export function generateDeviceIdentity(
-  ctx: Ctx,
-  deviceId: string,
-): DeviceIdentityKeyPair {
-  if (!isOpaqueId(deviceId)) fail("E2EE_INVALID_INPUT", "invalid deviceId");
-  const sign = ctx.draw(32, "seed");
-  const box = ctx.draw(32, "seed");
-  checkDistinct(sign, box);
-  return {
-    v: 1,
-    deviceId,
-    signPk: b64uEncode(ed25519PublicKey(sign)),
-    signSk: b64uEncode(sign),
-    boxPk: b64uEncode(x25519PublicKey(box)),
-    boxSk: b64uEncode(box),
-  };
-}
-
-export function generateSignedPrekey(
-  ctx: Ctx,
-  deviceIn: DeviceIdentityKeyPair,
-  spkId: number,
-  suitesIn: readonly string[] = SUITES,
-): SignedPrekeyPair {
-  const now = ctx.clock();
-  const device = parseDevice(deviceIn);
-  if (!int(1).safeParse(spkId).success)
-    fail("E2EE_INVALID_INPUT", "invalid spkId");
-  const parsed = tryParse(suiteList, suitesIn);
-  if (parsed === undefined) return fail("E2EE_INVALID_INPUT", "invalid suites");
-  const suites = [...parsed];
-  const seed = ctx.draw(32, "seed");
-  const pk = b64uEncode(x25519PublicKey(seed));
-  const createdAt = now.iso;
-  const sig = ed25519Sign(
-    raw(device.signSk),
-    spkSigPayload(device.deviceId, spkId, pk, createdAt, suites),
-  );
-  return {
-    v: 1,
-    spkId,
-    pk,
-    sk: b64uEncode(seed),
-    sig: b64uEncode(sig),
-    createdAt,
-    suites,
-  };
-}
-
-export function generateOneTimePrekeys(
-  ctx: Ctx,
-  first: number,
-  count: number,
-): OneTimePrekeyPair[] {
-  if (
-    !isIntIn(first, 1, MAX_INT) ||
-    !isIntIn(count, 1, 1000) ||
-    first + count - 1 > MAX_INT
-  )
-    fail("E2EE_INVALID_INPUT", "invalid one-time prekey range");
-  const out: OneTimePrekeyPair[] = [];
-  let prev: Uint8Array | undefined;
-  for (let i = 0; i < count; i++) {
-    const seed = ctx.draw(32, "seed");
-    if (prev) checkDistinct(prev, seed);
-    prev = seed;
-    out.push({
-      v: 1,
-      otpId: first + i,
-      pk: b64uEncode(x25519PublicKey(seed)),
-      sk: b64uEncode(seed),
-    });
-  }
-  return out;
-}
-
-export function buildDeviceBundle(params: {
-  device: DeviceIdentityKeyPair;
-  spk: SignedPrekeyPair;
-}): Omit<DeviceBundleV2, "otp"> {
-  const p = readParams(params, ["device", "spk"] as const);
-  const device = parseDevice(p.device);
-  const spk = parseSpk(p.spk);
-  const sig = ed25519Sign(
-    raw(device.signSk),
-    boxPkSigPayload(device.deviceId, device.boxPk),
-  );
-  return {
-    v: 2,
-    suites: [...spk.suites],
-    deviceId: device.deviceId,
-    deviceSignPk: device.signPk,
-    deviceBoxPk: device.boxPk,
-    deviceBoxPkSig: b64uEncode(sig),
-    spkId: spk.spkId,
-    spkPk: spk.pk,
-    spkSig: spk.sig,
-    createdAt: spk.createdAt,
-  };
-}
-
-/** SPEC §5.4 verifyDeviceBundle. Returns the parsed bundle. */
-export function verifyDeviceBundle(bundleIn: unknown): DeviceBundleV2 {
-  const b = parseBundle(bundleIn);
-  checkEd25519(b.deviceSignPk);
-  const signPk = raw(b.deviceSignPk);
-  if (
-    !ed25519Verify(
-      raw(b.deviceBoxPkSig),
-      boxPkSigPayload(b.deviceId, b.deviceBoxPk),
-      signPk,
-    )
-  )
-    fail("E2EE_BUNDLE_SIGNATURE_INVALID", "deviceBoxPkSig does not verify");
-  if (
-    !ed25519Verify(
-      raw(b.spkSig),
-      spkSigPayload(b.deviceId, b.spkId, b.spkPk, b.createdAt, b.suites),
-      signPk,
-    )
-  )
-    fail("E2EE_BUNDLE_SIGNATURE_INVALID", "spkSig does not verify");
+  if (!kemEkValid(raw(b.kemEk)))
+    fail("E2EE_INVALID_KEY", "kemEk fails the encapsulation-key check");
   return b;
+}
+
+export function generateIdentity(ctx: Ctx, deviceId: string): DeviceIdentity {
+  if (!isOpaqueId(deviceId)) fail("E2EE_INVALID_INPUT", "invalid deviceId");
+  const seed = ctx.draw(32, "seed");
+  return {
+    v: 3,
+    deviceId,
+    boxPk: b64uEncode(x25519PublicKey(seed)),
+    boxSk: b64uEncode(seed),
+  };
+}
+
+/** SPEC-2.0 §5.1 and §13: draws seed 32, kem-seed 64, psk 32. */
+export function generatePrekey(ctx: Ctx, params: unknown): Prekey {
+  const now = ctx.clock();
+  const { conversationId, prekeyId } = readParams(params, [
+    "conversationId",
+    "prekeyId",
+  ] as const);
+  if (!isOpaqueId(conversationId))
+    fail("E2EE_INVALID_INPUT", "invalid conversationId");
+  if (!isIntIn(prekeyId, 1, MAX_INT))
+    fail("E2EE_INVALID_INPUT", "invalid prekeyId");
+  const seed = ctx.draw(32, "seed");
+  const kemSeed = ctx.draw(64, "kem-seed");
+  const psk = ctx.draw(32, "psk");
+  checkDistinct(seed, psk);
+  checkDistinct(kemSeed.subarray(0, 32), kemSeed.subarray(32));
+  return {
+    v: 3,
+    conversationId,
+    prekeyId,
+    pk: b64uEncode(x25519PublicKey(seed)),
+    sk: b64uEncode(seed),
+    kemSeed: b64uEncode(kemSeed),
+    psk: b64uEncode(psk),
+    createdAt: now.iso,
+  };
+}
+
+/** The bundle's ML-KEM key, recomputed from the prekey's seed (one keygen). */
+export const prekeyKemEk = (prekey: Prekey): Uint8Array =>
+  kemKeygen(raw(prekey.kemSeed)).ek;
+
+export function buildBundle(params: unknown): Bundle {
+  const p = readParams(params, ["device", "prekey"] as const);
+  const device = parseIdentity(p.device);
+  const prekey = parsePrekey(p.prekey);
+  return {
+    v: 3,
+    suite: SUITE,
+    deviceId: device.deviceId,
+    boxPk: device.boxPk,
+    prekeyId: prekey.prekeyId,
+    prekeyPk: prekey.pk,
+    kemEk: b64uEncode(prekeyKemEk(prekey)),
+  };
 }

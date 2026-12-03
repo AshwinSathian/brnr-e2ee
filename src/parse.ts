@@ -105,16 +105,6 @@ function parseRules<T>(
   return r.data;
 }
 
-/** safeParse of caller input; a getter or Proxy trap that throws counts as a failed parse (SPEC §4.8). */
-export function tryParse<T>(schema: z.ZodType<T>, x: unknown): T | undefined {
-  try {
-    const r = schema.safeParse(x);
-    return r.success ? r.data : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Copies the named fields of a caller's parameter object; a throwing getter → E2EE_INVALID_INPUT (SPEC §4.8). */
 export function readParams<K extends string>(
   params: unknown,

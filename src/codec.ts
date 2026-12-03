@@ -175,13 +175,6 @@ export function u32be(x: number): Uint8Array {
   );
 }
 
-/** x is a non-negative safe integer. */
-export function u64be(x: number): Uint8Array {
-  const hi = Math.floor(x / 2 ** 32);
-  // Stryker disable next-line ArithmeticOperator: for x < 2^53, x - hi / 2^32 rounds to x, whose low word is the same
-  return concat(u32be(hi), u32be(x - hi * 2 ** 32));
-}
-
 /** lp(x) = u16be(len(x)) ‖ x, len(x) < 65,536 (SPEC §1). */
 export function lp(x: Uint8Array): Uint8Array {
   if (x.length >= 65536) throw new RangeError("lp: too long"); // unreachable for validated input
@@ -203,13 +196,6 @@ const ID_RE = /^[A-Za-z0-9._:-]+$/;
 /** Opaque id (SPEC §4.3): 1..128 bytes of [A-Za-z0-9._:-]. */
 export const isOpaqueId = (s: unknown): s is string =>
   typeof s === "string" && s.length <= 128 && ID_RE.test(s);
-
-/** stableId (SPEC §4.3): 1..256 bytes of well-formed UTF-8. */
-export function isStableId(s: unknown): s is string {
-  if (typeof s !== "string") return false;
-  const b = utf8Encode(s);
-  return b !== null && b.length >= 1 && b.length <= 256;
-}
 
 const MIN_STAMP = Date.UTC(2000, 0, 1);
 const MAX_STAMP = Date.UTC(10000, 0, 1) - 1;

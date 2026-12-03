@@ -58,7 +58,7 @@ Done when:
 ### S1: Primitives: ML-KEM-1024, ChaCha20-Poly1305, copies [done]
 
 Goal: `primitives.ts` gains `kemKeygen(seed)`, `kemEncaps(ek, m)` (FIPS 203 §7.2 ek check → `E2EE_INVALID_KEY`), `kemDecaps(dk, ct)`, `chachaSeal/Open` (12-byte nonce), copies every input, counts `ops.kemKeygen/kemEncaps/kemDecaps`. ACVP keyGen + encapDecap (1024), Wycheproof `mlkem_1024_*`, C2SP CCTV `modulus` and `strcmp` (1024) vendored under `test/data/` with source and licence; noble-vs-`node:crypto` keygen differential.
-Touch: `package.json`, `package-lock.json`, `scripts/check-deps.mjs`, `test/defects.test.ts`, `SPEC-2.0.md`, `docs/research/post-quantum.md`, `docs/research/reimplementation-prompt.md`, `src/primitives.ts`, `test/v3/primitives.test.ts (new)`, `test/v3/primitives-copies.test.ts (new)`, `test/v3/mlkem-conformance.test.ts (new)`, `test/data/mlkem (new)`, `test/data/wycheproof`, `stryker.config.mjs`
+Touch: `package.json`, `package-lock.json`, `scripts/check-deps.mjs`, `SPEC-2.0.md`, `docs/research/post-quantum.md`, `docs/research/reimplementation-prompt.md`, `src/primitives.ts`, `test/primitives.test.ts (new)`, `test/primitives-copies.test.ts (new)`, `test/mlkem-conformance.test.ts (new)`, `test/data/mlkem (new)`, `test/data/wycheproof`, `stryker.config.mjs`
 Checks: C1, C1b, C-VERIFY1
 
 - Risk: vendored conformance files are large (ACVP JSON is MBs). Detect: repo size diff. Fallback: keep only the ML-KEM-1024 cases, recorded in `test/data/mlkem/NOTICE.md`.
@@ -67,7 +67,7 @@ Checks: C1, C1b, C-VERIFY1
 ### S2: Identity, prekey, bundle, invite [done]
 
 Goal: v3 constants, schemas and codec for `DeviceIdentity`, `Prekey`, `Bundle`; `generateIdentity`, `generatePrekey` (draws `seed`,`kem-seed`,`psk`; equality checks → `E2EE_RNG_UNAVAILABLE`), `buildBundle`, `parseBundle`, `createInvite`, `verifyBundle` (constant-time, never throws). Ports 1.x keys/codec/parsers tests that still apply; logs which are deleted.
-Touch: `src/parse.ts (new)`, `src/schemas.ts`, `src/context.ts`, `src/x3dh.ts`, `src/types.ts`, `src/drbg.ts`, `src/v3/constants.ts (new)`, `src/v3/schemas.ts (new)`, `src/v3/types.ts (new)`, `src/v3/keys.ts (new)`, `src/v3/invite.ts (new)`, `src/v3/e2ee.ts (new)`, `SPEC-2.0.md`, `test/v3/keys.test.ts (new)`, `test/v3/invite.test.ts (new)`, `test/v3/parsers.test.ts (new)`, `test/v3/helpers.ts (new)`
+Touch: `src/parse.ts (new)`, `src/schemas.ts`, `src/context.ts`, `src/x3dh.ts`, `src/types.ts`, `src/drbg.ts`, `src/constants.ts (new)`, `src/schemas.ts (new)`, `src/types.ts (new)`, `src/keys.ts (new)`, `src/invite.ts (new)`, `src/e2ee.ts (new)`, `SPEC-2.0.md`, `test/keys.test.ts (new)`, `test/invite.test.ts (new)`, `test/parsers.test.ts (new)`, `test/helpers.ts (new)`
 Checks: C2, C-VERIFY2
 
 - Risk: stored prekey JSON exceeds the 400-byte target. Detect: C2 asserts `JSON.stringify(prekey).length < 400`. Fallback: report as a spec issue.
@@ -75,7 +75,7 @@ Checks: C2, C-VERIFY2
 ### S3: Handshake (hybrid PQXDH) [doing]
 
 Goal: `initiateSession` and `acceptSession` per §6, with check order exactly as §6.3/§6.4; `pskTag` verified before any KEM op (counted test: zero `ops.kem*` on bad tag); both sides derive equal `SK`; draw order `ek`,`encaps`,`dhs`. Candidate states refuse `serializeState`.
-Touch: `src/v3/x3dh.ts (new)`, `src/v3/schemas.ts`, `src/v3/types.ts`, `src/v3/e2ee.ts`, `src/v3/state.ts (new)`, `src/v3/ratchet.ts (new)`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/handshake.test.ts (new)`, `test/v3/uks.test.ts (new)`, `test/v3/state.test.ts (new)`, `test/v3/helpers.ts`
+Touch: `src/x3dh.ts (new)`, `src/schemas.ts`, `src/types.ts`, `src/e2ee.ts`, `src/state.ts (new)`, `src/ratchet.ts (new)`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/handshake.test.ts (new)`, `test/uks.test.ts (new)`, `test/state.test.ts (new)`, `test/helpers.ts`
 Checks: C3, C-VERIFY3
 
 - Risk: a forged `kemCt` surfaces as anything but `E2EE_DECRYPT_FAILED`. Detect: C3 "6. a wrong kemCt under a valid tag" (accept succeeds silently; S4 asserts the first decrypt fails). Fallback: none; fix the code.
@@ -83,7 +83,7 @@ Checks: C3, C-VERIFY3
 ### S4: Ratchet, AEAD, single-session state [todo]
 
 Goal: `encrypt`/`decrypt` per §7, state schema and invariants §9, `inspectSession`, re-stamp/prune §9.3, founding resend, `E2EE_SESSION_EXISTS`, handshake-to-initiator → `E2EE_INVALID_INPUT`, `MAX_WIRE_BYTES` 16,384, counted-operation budget §15 with `ops.kem*`. Ports 1.x ratchet, bounds, sessions, edges, defects, fuzz, model tests that apply.
-Touch: `src/v3/ratchet.ts`, `src/v3/session.ts (new)`, `src/v3/state.ts`, `src/v3/schemas.ts`, `src/v3/types.ts`, `src/v3/e2ee.ts`, `src/v3/constants.ts`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/v3/ratchet.test.ts (new)`, `test/v3/session.test.ts (new)`, `test/v3/state.test.ts`, `test/v3/bench.test.ts (new)`, `test/v3/data/bench-baseline.json (new)`, `test/v3/fuzz.test.ts (new)`, `test/v3/model.test.ts (new)`, `test/v3/constants.test.ts (new)`, `test/v3/helpers.ts`
+Touch: `src/ratchet.ts`, `src/session.ts (new)`, `src/state.ts`, `src/schemas.ts`, `src/types.ts`, `src/e2ee.ts`, `src/constants.ts`, `src/errors.ts`, `test/errors.exhaustive.test.ts`, `test/ratchet.test.ts (new)`, `test/session.test.ts (new)`, `test/state.test.ts`, `test/bench.test.ts (new)`, `test/data/bench-baseline.json (new)`, `test/fuzz.test.ts (new)`, `test/model.test.ts (new)`, `test/constants.test.ts (new)`, `test/helpers.ts`
 Checks: C4, C4b, C-VERIFY4
 
 - Risk: state invariant gaps let a candidate persist the prekey sk. Detect: C4 asserts `serializeState(candidate)` throws `E2EE_INVALID_STATE`. Fallback: none.
@@ -91,19 +91,19 @@ Checks: C4, C4b, C-VERIFY4
 ### S5: KeyStore and withSession [todo]
 
 Goal: §10 `withSession` with `pendingPrekeyDelete` crash recovery (crash between `putSession` and `deletePrekey` is flushed next call); prekey deleted only after the session is durable. A two-party in-memory conversation through `withSession` is the e2e.
-Touch: `src/v3/withSession.ts (new)`, `src/v3/types.ts`, `SPEC-2.0.md`, `test/v3/store.ts (new)`, `test/v3/withSession.test.ts (new)`, `test/v3/conversation.e2e.test.ts (new)`
+Touch: `src/withSession.ts (new)`, `src/types.ts`, `SPEC-2.0.md`, `test/store.ts (new)`, `test/withSession.test.ts (new)`, `test/conversation.e2e.test.ts (new)`
 Checks: C5, C5e, C-VERIFY5
 
 ### S6: Safety numbers v2 and report disclosure v3 [todo]
 
 Goal: `safetyNumber(state)`, `verifySafetyNumberPayload` with version 2 and `idDigest` §11; report disclosure §12 with 12-byte nonce. Exhaustive v3 error test covers every §14 row.
-Touch: `src/v3/fingerprint.ts (new)`, `src/v3/report.ts (new)`, `src/v3/e2ee.ts (new)`, `src/v3/types.ts (new)`, `test/v3/fingerprint.test.ts (new)`, `test/v3/report.test.ts (new)`, `test/v3/errors.exhaustive.test.ts (new)`
+Touch: `src/fingerprint.ts (new)`, `src/report.ts (new)`, `src/e2ee.ts (new)`, `src/types.ts (new)`, `test/fingerprint.test.ts (new)`, `test/report.test.ts (new)`, `test/errors.exhaustive.test.ts (new)`
 Checks: C6, C8v3, C-VERIFY6
 
 ### S7: v3 vectors and reference implementation [todo]
 
 Goal: §19 vectors (positive and the six negatives) under `vectors/v3/`, generated after S1–S6 pass; `scripts/ref/` v3 reproduces each from the spec, ML-KEM via `node:crypto` (keygen from seed, decaps of the vector `kemCt`). `MAX_WIRE_BYTES` worst case recorded in SPEC-2.0 §15.
-Touch: `scripts/vectors-v3.ts (new)`, `scripts/gen-vectors-v3.ts (new)`, `scripts/ref/ref-v3.mjs (new)`, `scripts/ref/check-v3.mjs (new)`, `vectors/v3 (new)`, `package.json`, `SPEC-2.0.md`, `test/v3/vectors.test.ts (new)`, `test/v3/interop.test.ts (new)`
+Touch: `scripts/vectors.ts (new)`, `scripts/gen-vectors.ts (new)`, `scripts/ref/ref.mjs (new)`, `scripts/ref/check.mjs (new)`, `vectors (new)`, `package.json`, `SPEC-2.0.md`, `test/vectors.test.ts (new)`, `test/interop.test.ts (new)`
 Checks: C7, C7b, C-VERIFY7
 
 - Risk: ref and lib share a bug because one author wrote both. Detect: ref is written from the spec text only, never importing `src/`. Fallback: none.
@@ -111,7 +111,7 @@ Checks: C7, C7b, C-VERIFY7
 ### S8: Cutover: delete 1.x, move v3 into place [todo]
 
 Goal: `git mv src/v3/* src/`, `test/v3/* test/`, `vectors/v3/* vectors/`; delete every 1.x module, test, vector and script; drop Ed25519/xchacha primitives and dead error codes; exports and `test/api.types.test.ts` list only v3; README quick start rewritten (runs in `test/readme.test.ts`); `check-deps`, stryker, `verify` script paths updated; bench baseline re-recorded.
-Touch: `src`, `test`, `test/errors.codes.test.ts (new)`, `vectors`, `scripts`, `package.json`, `stryker.config.mjs`, `eslint.config.js`, `README.md`, `test/data/bench-baseline.json`
+Touch: `src`, `test`, `test/errors.codes.test.ts (new)`, `vectors`, `scripts`, `package.json`, `stryker.config.mjs`, `eslint.config.js`, `README.md`, `test/data/bench-baseline.json`, `docs/plans/pq-v3/checks.json`
 Checks: C9, C8, C-VERIFY8
 
 ### S9: Docs and version [todo]
@@ -167,3 +167,6 @@ Checks: C10, C-VERIFY9
 - 2026-12-04 03:17: jig verify S6: C6 pass; C8v3 pass; C-VERIFY6 pass
 - 2026-12-04 03:20: jig verify S7: C7 pass; C7b pass; C-VERIFY7 pass
 - 2026-12-04: S5-S7 review (one commit, 40ae907, base b385094): ready, 5 Nits, 0 dropped; partners: the security trigger (src/v3/session.ts) was covered by the two dedicated reviews and the red-team pass logged above, and the SPEC-2.0 prose was written to the plain-prose rules without a separate humanizing pass. Fixed: verifyReportDisclosureItem now lets a non-E2eeError propagate like verifyBundle (hostile arguments still give false: new Proxy/getter/fc.anything test), and SPEC-2.0 §3 states the rule for all three boolean verifiers (verifySafetyNumberPayload keeps its catch, since only argument reads can throw there); interop reloads now round-trip the ref's state through the library too; parseBundle's doc comment moved back; parseMessage's size comment says 13,926 bytes; the prekey size test asserts SPEC §5.1's 469 bytes.
+- 2026-12-04: S8 cutover built ahead (S3 is still the `doing` slice). v3 moved into src/, test/ and vectors/; every 1.x module, vector, generator and reference file deleted; Ed25519 and XChaCha removed from primitives, kat.json and the Wycheproof data; five dead error codes removed; `codec.u64be`, `codec.isStableId` and `parse.tryParse` deleted (no caller left). The `:v3` npm scripts are gone, and checks.json paths now point at test/ and vectors/ (Touch gains checks.json). Vectors regenerated: only the `generator` field changed, to `scripts/gen-vectors.ts`; ref passes all 16 files. C9 now skips vendored `test/data` and the one keys test that feeds a 1.x suite id to check it is refused. Before, it matched Wycheproof's own description text and that test.
+- 2026-12-04: S8 1.x tests. Ported: `security/rng` to `test/rng.test.ts` (A1 brand and opt-in as is; A2 adapted to `generatePrekey` and `initiateSession`). Kept with edits: `unit/primitives` (Ed25519 and XChaCha cases removed), `unit/fingerprint` (D11 libsignal chain only; the v3 safety number is in `test/fingerprint.test.ts`), `unit/codec` (u64be and stableId cases removed with the code), `unit/drbg`, `unit/jcs`. Rewritten: `api.types` (v3 public names and signatures, exact runtime export list), `readme` (v3 quick start: invite, join, send, receive, a dropped bad message). New: `test/errors.codes.test.ts` reads the §14 table from the spec and fails on any drift in E2EE_ERROR_CODES (checked: red with two codes swapped). Deleted, because they test behaviour SPEC-2.0 §0 removes (Ed25519 and signed bundles, OTPs, device lists, linking, recovery trackers, several sessions per conversation, suites v1 and v2), or because a v3 test covers the same property: `app.ts`, `parties.ts`, `defects`, `edges`, `fuzz/fuzz`, `model/conversation.model`, `protocol/{named,ratchet,review1,sessions,smoke,suites}`, `security/{bounds,errors,identity,keys,primitives,recovery,sessions,uks,x3dh}`; `security/parsers` was ported in S2 as `test/parsers.test.ts`, `unit/{constants,deviceList,keys,link,recovery,report}`. README: quick start, API table, scope, consumer duties, testing and versioning rewritten for v3; THREATMODEL links stay for S9.
+- 2026-12-04: Touch lists of S1-S7 now name the post-cutover paths (src/, test/, vectors/, the renamed scripts), so `jig lint` resolves them; S1 drops `test/defects.test.ts`, which S8 deleted.

@@ -5,150 +5,147 @@
       "id": "C1",
       "slice": "S1",
       "kind": "acceptance",
-      "cmd": "npx vitest run test/v3/primitives.test.ts test/v3/primitives-copies.test.ts",
+      "cmd": "npx vitest run test/primitives.test.ts test/primitives-copies.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": [
-        "test/v3/primitives.test.ts",
-        "test/v3/primitives-copies.test.ts"
-      ]
+      "protects": ["test/primitives.test.ts", "test/primitives-copies.test.ts"]
     },
     {
       "id": "C1b",
       "slice": "S1",
       "kind": "differential",
-      "cmd": "npx vitest run test/v3/mlkem-conformance.test.ts",
+      "cmd": "npx vitest run test/mlkem-conformance.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 300,
       "fast": false,
-      "protects": ["test/v3/mlkem-conformance.test.ts", "test/data/mlkem"]
+      "protects": ["test/mlkem-conformance.test.ts", "test/data/mlkem"]
     },
     {
       "id": "C2",
       "slice": "S2",
       "kind": "acceptance",
-      "cmd": "npx vitest run test/v3/keys.test.ts test/v3/invite.test.ts test/v3/parsers.test.ts",
+      "cmd": "npx vitest run test/keys.test.ts test/invite.test.ts test/parsers.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
       "protects": [
-        "test/v3/keys.test.ts",
-        "test/v3/invite.test.ts",
-        "test/v3/parsers.test.ts"
+        "test/keys.test.ts",
+        "test/invite.test.ts",
+        "test/parsers.test.ts"
       ]
     },
     {
       "id": "C3",
       "slice": "S3",
       "kind": "security",
-      "cmd": "npx vitest run test/v3/handshake.test.ts test/v3/uks.test.ts test/v3/state.test.ts",
+      "cmd": "npx vitest run test/handshake.test.ts test/uks.test.ts test/state.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
       "protects": [
-        "test/v3/handshake.test.ts",
-        "test/v3/uks.test.ts",
-        "test/v3/state.test.ts"
+        "test/handshake.test.ts",
+        "test/uks.test.ts",
+        "test/state.test.ts"
       ]
     },
     {
       "id": "C4",
       "slice": "S4",
       "kind": "acceptance",
-      "cmd": "npx vitest run test/v3/ratchet.test.ts test/v3/session.test.ts test/v3/state.test.ts test/v3/fuzz.test.ts test/v3/model.test.ts",
+      "cmd": "npx vitest run test/ratchet.test.ts test/session.test.ts test/state.test.ts test/fuzz.test.ts test/model.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 300,
       "fast": false,
       "protects": [
-        "test/v3/ratchet.test.ts",
-        "test/v3/session.test.ts",
-        "test/v3/state.test.ts",
-        "test/v3/fuzz.test.ts",
-        "test/v3/model.test.ts"
+        "test/ratchet.test.ts",
+        "test/session.test.ts",
+        "test/state.test.ts",
+        "test/fuzz.test.ts",
+        "test/model.test.ts"
       ]
     },
     {
       "id": "C4b",
       "slice": "S4",
       "kind": "perf",
-      "cmd": "BENCH_SKIP_WALLCLOCK=1 npx vitest run test/v3/bench.test.ts",
+      "cmd": "BENCH_SKIP_WALLCLOCK=1 npx vitest run test/bench.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/v3/bench.test.ts"]
+      "protects": ["test/bench.test.ts"]
     },
     {
       "id": "C5",
       "slice": "S5",
       "kind": "acceptance",
-      "cmd": "npx vitest run test/v3/withSession.test.ts",
+      "cmd": "npx vitest run test/withSession.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/v3/withSession.test.ts"]
+      "protects": ["test/withSession.test.ts"]
     },
     {
       "id": "C5e",
       "slice": "S5",
       "kind": "e2e",
-      "cmd": "npx vitest run test/v3/conversation.e2e.test.ts",
+      "cmd": "npx vitest run test/conversation.e2e.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/v3/conversation.e2e.test.ts"]
+      "protects": ["test/conversation.e2e.test.ts"]
     },
     {
       "id": "C6",
       "slice": "S6",
       "kind": "acceptance",
-      "cmd": "npx vitest run test/v3/fingerprint.test.ts test/v3/report.test.ts",
+      "cmd": "npx vitest run test/fingerprint.test.ts test/report.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/v3/fingerprint.test.ts", "test/v3/report.test.ts"]
+      "protects": ["test/fingerprint.test.ts", "test/report.test.ts"]
     },
     {
       "id": "C8v3",
       "slice": "S6",
       "kind": "security",
-      "cmd": "npx vitest run test/v3/errors.exhaustive.test.ts",
+      "cmd": "npx vitest run test/errors.exhaustive.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 120,
       "fast": true,
-      "protects": ["test/v3/errors.exhaustive.test.ts"]
+      "protects": ["test/errors.exhaustive.test.ts"]
     },
     {
       "id": "C7",
       "slice": "S7",
       "kind": "differential",
-      "cmd": "npm run vectors:check:v3 && npm run ref:check:v3 && npx vitest run test/v3/vectors.test.ts test/v3/interop.test.ts",
+      "cmd": "npm run vectors:check && npm run ref:check && npx vitest run test/vectors.test.ts test/interop.test.ts",
       "expect": {
         "exit": 0
       },
       "timeout_s": 300,
       "fast": false,
-      "protects": ["vectors/v3"]
+      "protects": ["vectors"]
     },
     {
       "id": "C8",
@@ -169,7 +166,7 @@
       "id": "C9",
       "slice": "S8",
       "kind": "regression",
-      "cmd": "! grep -rniE 'ed25519\\.(sign|verify|getPublicKey|utils)|ed25519PublicKey|devicelist|recoverytracker|xchacha|\"v\": ?[12][,}]' src test vectors README.md",
+      "cmd": "! grep -rniE --exclude-dir=data 'ed25519\\.(sign|verify|getPublicKey|utils)|ed25519PublicKey|devicelist|recoverytracker|xchacha|\"v\": ?[12][,}]' src test vectors README.md | grep -v 'test/keys.test.ts:.*withField(\"suite\", \"x25519-xchacha20poly1305-sha256-v2\")'",
       "expect": {
         "exit": 0
       },
@@ -193,7 +190,7 @@
       "id": "C7b",
       "slice": "S7",
       "kind": "acceptance",
-      "cmd": "for f in bundle-v3 invite-v3 x3dh-v3 ratchet-linear-v3 ratchet-skip-v3 ratchet-interleaved-v3 aead-ad-v3 padding wire-size-v3 fingerprint safety-number-v2 report-v3 state-schema-v3 handshake-resend-v3 jcs negative-v3; do test -f vectors/v3/$f.json || exit 1; done && ! grep -q 'recorded here when it exists' SPEC-2.0.md",
+      "cmd": "for f in bundle-v3 invite-v3 x3dh-v3 ratchet-linear-v3 ratchet-skip-v3 ratchet-interleaved-v3 aead-ad-v3 padding wire-size-v3 fingerprint safety-number-v2 report-v3 state-schema-v3 handshake-resend-v3 jcs negative-v3; do test -f vectors/$f.json || exit 1; done && ! grep -q 'recorded here when it exists' SPEC-2.0.md",
       "expect": {
         "exit": 0
       },

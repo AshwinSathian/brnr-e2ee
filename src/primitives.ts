@@ -1,6 +1,6 @@
 // The only module that imports @noble/* (SPEC §3, enforced by ESLint).
-import { ed25519, x25519 } from "@noble/curves/ed25519.js";
-import { chacha20poly1305, xchacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { x25519 } from "@noble/curves/ed25519.js";
+import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { ml_kem1024 } from "@noble/post-quantum/ml-kem.js";
 import {
   sha256 as nobleSha256,
@@ -63,60 +63,6 @@ export function x25519Dh(sk: Uint8Array, pk: Uint8Array): Uint8Array {
   if (acc === 0) fail("E2EE_INVALID_KEY", "X25519 result is all zero");
   // Stryker restore all
   return out;
-}
-
-export const ed25519PublicKey = (seed: Uint8Array): Uint8Array =>
-  ed25519.getPublicKey(cp(seed));
-
-export const ed25519Sign = (seed: Uint8Array, msg: Uint8Array): Uint8Array =>
-  ed25519.sign(cp(msg), cp(seed));
-
-/** Strict RFC 8032 verification (zip215: false). Never throws. */
-export function ed25519Verify(
-  sig: Uint8Array,
-  msg: Uint8Array,
-  pk: Uint8Array,
-): boolean {
-  try {
-    return ed25519.verify(cp(sig), cp(msg), cp(pk), { zip215: false });
-  } catch {
-    return false;
-  }
-}
-
-/** SPEC §4.2: the key decodes strictly to a point that is not of small order. */
-export function ed25519PublicKeyValid(pk: Uint8Array): boolean {
-  try {
-    return !ed25519.Point.fromBytes(cp(pk), false).isSmallOrder();
-  } catch {
-    return false;
-  }
-}
-
-export function aeadSeal(
-  key: Uint8Array,
-  nonce: Uint8Array,
-  plaintext: Uint8Array,
-  aad: Uint8Array,
-): Uint8Array {
-  return xchacha20poly1305(cp(key), cp(nonce), cp(aad)).encrypt(cp(plaintext));
-}
-
-/** Returns null on authentication failure. */
-export function aeadOpen(
-  key: Uint8Array,
-  nonce: Uint8Array,
-  ciphertext: Uint8Array,
-  aad: Uint8Array,
-): Uint8Array | null {
-  ops.aeadOpen++;
-  try {
-    return xchacha20poly1305(cp(key), cp(nonce), cp(aad)).decrypt(
-      cp(ciphertext),
-    );
-  } catch {
-    return null;
-  }
 }
 
 /** ChaCha20-Poly1305, RFC 8439 (SPEC-2.0 §7.3). The caller supplies a 12-byte nonce. */

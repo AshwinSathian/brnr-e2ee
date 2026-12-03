@@ -1,19 +1,20 @@
-// SPEC §17 counted-operation budget and a wall-clock gate.
+// SPEC-2.0 §15 counted-operation budget, and a wall-clock gate.
 // BENCH_RECORD=1 npx vitest run test/bench.test.ts   re-records the wall-clock baseline (owner's laptop).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { SessionState } from "../src/index.js";
-import { ops } from "../src/testing.js";
-import { adFrom, CONV, initiate, party, receive, send } from "./parties.js";
+import { ops } from "../src/primitives.js";
+import type { SessionState } from "../src/types.js";
+import { adOf, CONV, found, pair, party, receive, send } from "./helpers.js";
 
 const BASELINE = new URL("./data/bench-baseline.json", import.meta.url);
 const snapshot = () => ({ ...ops });
-const diff = (a: typeof ops, b: typeof ops) => ({
-  kdfCk: b.kdfCk - a.kdfCk,
-  hkdf: b.hkdf - a.hkdf,
-  x25519: b.x25519 - a.x25519,
-  aeadOpen: b.aeadOpen - a.aeadOpen,
-});
+const diff = (a: typeof ops, b: typeof ops) =>
+  Object.fromEntries(
+    Object.keys(a).map((k) => [
+      k,
+      b[k as keyof typeof ops] - a[k as keyof typeof ops],
+    ]),
+  ) as typeof ops;
 /** Minimum of five runs, to damp noise from parallel test workers. */
 const time = (f: () => unknown): number => {
   let best = Infinity;
@@ -25,84 +26,112 @@ const time = (f: () => unknown): number => {
   return best;
 };
 
+/** B holds a state for which A's last message needs 1,000 skips, a DH ratchet and 1,000 more. */
 function worstCase() {
-  const a = party("bench-a");
-  const b = party("bench-b");
-  initiate(a, b);
-  receive(b, a, send(a, "m0"));
-  for (let i = 0; i < 1000; i++) send(a, "dropped on X");
-  receive(a, b, send(b, "reply"));
-  for (let i = 0; i < 1000; i++) send(a, "dropped on Y");
-  const worst = send(a, "n = 1000, pn = 1001");
-  // A conflict-flow accept with 4-DH: a fresh session from a third device's view of b.
-  initiate(a, b, true);
-  const founding = send(a, "founding");
-  return { a, b, worst, founding };
+  const { a, b } = pair("bench");
+  receive(b, a, send(a, b, "m0"));
+  for (let i = 0; i < 1000; i++) send(a, b, "dropped on X");
+  receive(a, b, send(b, a, "reply"));
+  for (let i = 0; i < 1000; i++) send(a, b, "dropped on Y");
+  const worst = send(a, b, "n = 1000, pn = 1001");
+  return { a, b, worst };
 }
 
-describe("SPEC §17 budget", () => {
-  it("conflict accept (4-DH) + worst-case decrypt stay within 2,008 KDF_CK, 8 HKDF, 9 X25519, 1 AEAD", () => {
-    const { a, b, worst, founding } = worstCase();
-    expect(worst.header).toMatchObject({ n: 1000, pn: 1001 });
-    const s0 = snapshot();
-    const cand = b.e.acceptSession({
+/** A fresh founding message for B to accept. */
+function founding() {
+  const a = party("bench-fa");
+  const b = party("bench-fb");
+  found(a, b);
+  const m = send(a, b, "founding");
+  const accept = () =>
+    b.e.acceptSession({
       conversationId: CONV,
       self: b.device,
-      expectedPeerBoxPk: a.device.boxPk,
-      expectedPeerSignPk: a.device.signPk,
-      message: founding,
-      lookupSpk: (id) => b.spks.get(id),
-      lookupOtp: (id) => b.otps.get(id),
-      seenHandshake: () => false,
-      existing: b.state!,
+      message: m,
+      lookupPrekey: (id) => b.prekeys.get(id),
     });
+  return { accept };
+}
+
+describe("SPEC-2.0 §15 budget", () => {
+  it("accept + worst-case decrypt: 2,004 KDF_CK, 5 HKDF, 7 X25519, 1 keygen, 1 decaps, 1 AEAD", () => {
+    const { a, b, worst } = worstCase();
+    const { accept } = founding();
+    expect(worst.header).toMatchObject({ n: 1000, pn: 1001 });
+    const s0 = snapshot();
+    accept();
     const s1 = snapshot();
     const r = b.e.decrypt({
       state: b.state!,
       message: worst,
-      expectedAd: adFrom(a),
+      expectedAd: adOf(a, b),
     });
     const s2 = snapshot();
-    const accept = diff(s0, s1);
-    const decrypt = diff(s1, s2);
-    expect(accept).toEqual({ kdfCk: 0, hkdf: 1, x25519: 6, aeadOpen: 0 });
-    expect(decrypt).toEqual({ kdfCk: 2001, hkdf: 3, x25519: 3, aeadOpen: 1 });
-    const total = {
-      kdfCk: accept.kdfCk + decrypt.kdfCk,
-      hkdf: accept.hkdf + decrypt.hkdf,
-      x25519: accept.x25519 + decrypt.x25519,
-      aeadOpen: accept.aeadOpen + decrypt.aeadOpen,
-    };
-    expect(total.kdfCk).toBeLessThanOrEqual(2008);
-    expect(total.hkdf).toBeLessThanOrEqual(8);
-    expect(total.x25519).toBeLessThanOrEqual(9);
-    expect(total.aeadOpen).toBe(1);
+    const acc = diff(s0, s1);
+    const dec = diff(s1, s2);
+    expect(acc).toEqual({
+      kdfCk: 0,
+      hkdf: 2,
+      x25519: 4,
+      aeadOpen: 0,
+      kemKeygen: 1,
+      kemEncaps: 0,
+      kemDecaps: 1,
+    });
+    expect(dec).toEqual({
+      kdfCk: 2001,
+      hkdf: 3,
+      x25519: 3,
+      aeadOpen: 1,
+      kemKeygen: 0,
+      kemEncaps: 0,
+      kemDecaps: 0,
+    });
+    const total = diff(s0, s2);
+    expect(total.kdfCk).toBeLessThanOrEqual(2004);
+    expect(total.hkdf).toBeLessThanOrEqual(5);
+    expect(total.x25519).toBeLessThanOrEqual(7);
+    expect([total.kemKeygen, total.kemDecaps, total.aeadOpen]).toEqual([
+      1, 1, 1,
+    ]);
     expect(new TextDecoder().decode(r.plaintext)).toBe("n = 1000, pn = 1001");
-    expect(cand).toBeDefined();
+  });
+
+  it("initiateSession: one encapsulation, no keygen", () => {
+    const a = party("bench-ia");
+    const b = party("bench-ib");
+    const s0 = snapshot();
+    found(a, b);
+    // found() also runs B's generatePrekey (no KEM op), buildBundle and createInvite (one keygen each).
+    expect(diff(s0, snapshot())).toMatchObject({
+      kemKeygen: 2,
+      kemEncaps: 1,
+      kemDecaps: 0,
+    });
   });
 });
 
 describe("wall clock (fails above 3× the recorded baseline)", () => {
-  it("worst-case decrypt and 2,000-key state parse/serialise", () => {
+  it("accept, worst-case decrypt, and 2,000-key state parse/serialize", () => {
     const { a, b, worst } = worstCase();
+    const { accept } = founding();
+    const tAccept = time(accept);
     const tDecrypt = time(() =>
-      b.e.decrypt({ state: b.state!, message: worst, expectedAd: adFrom(a) }),
+      b.e.decrypt({ state: b.state!, message: worst, expectedAd: adOf(a, b) }),
     );
     const big = b.e.decrypt({
       state: b.state!,
       message: worst,
-      expectedAd: adFrom(a),
+      expectedAd: adOf(a, b),
     }).state;
-    let st = big;
-    const text = b.e.serializeState(st);
-    const j = JSON.parse(text) as {
-      skipped: { keys: unknown[] }[];
-      sessions: unknown[];
-    };
+    const text = b.e.serializeState(big);
+    const j = JSON.parse(text) as { skipped: { keys: unknown[] }[] };
     expect(j.skipped.reduce((n, g) => n + g.keys.length, 0)).toBe(2000);
+    let st: SessionState = big;
     const tParse = time(() => (st = b.e.parseState(text)));
-    const tSerialize = time(() => b.e.serializeState(st as SessionState));
+    const tSerialize = time(() => b.e.serializeState(st));
     const now = {
+      accept: tAccept,
       decrypt: tDecrypt,
       parseState: tParse,
       serializeState: tSerialize,
@@ -123,7 +152,8 @@ describe("wall clock (fails above 3× the recorded baseline)", () => {
       return;
     }
     // Skipped under mutation testing, where instrumentation slows everything down.
-    if (!existsSync(BASELINE) || process.env["BENCH_SKIP_WALLCLOCK"]) return;
+    if (process.env["BENCH_SKIP_WALLCLOCK"]) return;
+    expect(existsSync(BASELINE), "record it with BENCH_RECORD=1").toBe(true);
     const base = (
       JSON.parse(readFileSync(BASELINE, "utf8")) as { ms: typeof now }
     ).ms;
