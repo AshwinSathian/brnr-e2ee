@@ -89,10 +89,10 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
     "@eslint/js": "10.0.1",
-    "@stryker-mutator/core": "10.0.0",
-    "@stryker-mutator/vitest-runner": "10.0.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "24.19.2",
-    "eslint": "10.13.0",
+    "eslint": "10.16.0",
     "fast-check": "4.10.2",
     "license-checker-rseidelsohn": "5.0.1",
     "prettier": "3.9.10",
@@ -104,7 +104,11 @@
     "vitest": "5.0.5"
   },
   "overrides": {
-    "qs": "6.16.1"
+    "qs": "6.16.1",
+    "cross-spawn": "7.1.2",
+    "tar": "8.1.0",
+    "glob": "14.0.7",
+    "minimatch": "11.0.10"
   },
   "publishConfig": {
     "access": "public",
