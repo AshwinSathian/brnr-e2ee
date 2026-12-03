@@ -140,3 +140,35 @@ export interface E2ee {
   parseState(text: string): SessionState;
   serializeState(state: SessionState): string;
 }
+
+// ── Storage (SPEC-2.0 §10) ──────────────────────────────────────────────────
+
+export interface StoredSession {
+  serialized: string;
+  version: number;
+}
+
+export interface PutSessionOptions {
+  /** Prekeys consumed by this session. A transactional store deletes them in the same transaction. */
+  deletePrekeyIds?: number[];
+}
+
+export interface KeyStore {
+  getSession(conversationId: string): Promise<StoredSession | null>;
+  /** Throws on a version mismatch; returns the new version. Without transactions, writes the session first. */
+  putSession(
+    conversationId: string,
+    serialized: string,
+    expectedVersion: number | null,
+    opts?: PutSessionOptions,
+  ): Promise<number>;
+  deleteSession(conversationId: string, expectedVersion: number): Promise<void>;
+  getPrekey(prekeyId: number): Promise<Prekey | undefined>;
+  /** Idempotent. */
+  deletePrekey(prekeyId: number): Promise<void>;
+  withLock<T>(conversationId: string, fn: () => Promise<T>): Promise<T>;
+}
+
+export type WithSessionFn<T> = (
+  state: SessionState | null,
+) => Promise<{ state: SessionState | null; result: T }>;

@@ -367,7 +367,7 @@ interface KeyStore {
 - Stores with transactions apply the session and the prekey deletion atomically.
 - Stores without transactions write the session first.
 
-`withSession` keeps the 1.x rules for persisting before sending, for errors thrown by `fn` or the store, and for an `out.state` whose `conversationId` or `peerDeviceId` differs from the call's. Tracker handling is deleted.
+`withSession` keeps the 1.x rules for persisting before sending, for errors thrown by `fn` or the store, and for an `out.state` whose `conversationId` differs from the call's. There is no `peerDeviceId` parameter: the peer is fixed by the conversation's one session, so an `out.state` whose `peerDeviceId` differs from the loaded state's → `E2EE_INVALID_INPUT` (with no loaded state, any peer is accepted). A candidate `out.state` fails `serializeState` (`E2EE_INVALID_STATE`) and nothing is written. Tracker handling is deleted.
 
 **Ending a conversation** is the consumer's job. It runs inside `withLock`:
 

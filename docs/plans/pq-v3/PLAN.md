@@ -85,7 +85,7 @@ Checks: C4, C4b, C-VERIFY4
 ### S5: KeyStore and withSession [todo]
 
 Goal: §10 `withSession` with `pendingPrekeyDelete` crash recovery (crash between `putSession` and `deletePrekey` is flushed next call); prekey deleted only after the session is durable. A two-party in-memory conversation through `withSession` is the e2e.
-Touch: `src/v3/withSession.ts (new)`, `src/v3/types.ts (new)`, `test/v3/store.ts (new)`, `test/v3/withSession.test.ts (new)`, `test/v3/conversation.e2e.test.ts (new)`
+Touch: `src/v3/withSession.ts (new)`, `src/v3/types.ts`, `SPEC-2.0.md`, `test/v3/store.ts (new)`, `test/v3/withSession.test.ts (new)`, `test/v3/conversation.e2e.test.ts (new)`
 Checks: C5, C5e, C-VERIFY5
 
 ### S6: Safety numbers v2 and report disclosure v3 [todo]
@@ -139,3 +139,5 @@ Checks: C10, C-VERIFY9
 - 2026-12-04: S3 review: round 1 fix first (2 Important: KEM implicit rejection untested under a valid tag; psk checked after the bundle), fixed in c6e98c0; round 2 ready, 3 Nits. The owner Decisions of 2026-12-04 come from the owner's chat reply "Approve and keep going".
 - 2026-12-04: S4 built ahead of S2's close (mutation still running). `E2EE_SESSION_EXISTS` joins errors.ts, exempt in the 1.x exhaustive test (V3_ONLY) as decided. 1.x tests ported to test/v3: padding and strict unpad, previous-chain decrypt (D1), skip limits, replay and prevRemoteDh cap, forged {dh: SPK_B} (F-2), AAD binding (D9), plaintext and padding through the API (D10), encrypt edges, F2 string-length rule, AD-sender edge, responder-missing-ckr edge, fuzz (parse, decrypt, accept), the conversation model (now one session, with replays, reloads and clock jumps), and the §15 bench. No v3 counterpart, deleted at S8: identity pins (D2, F-3), SPK retention (D4), OTPs (D5), sid routing, multi-session eviction and retirement, session conflict and recovery (R1-R5, sessions.test.ts), mixed v1/v2 suites (suites.test.ts), device lists, link and sealed account keys. The §15 counts match the spec exactly (accept: 2 HKDF, 4 X25519, 1 keygen, 1 decaps; decrypt: 2,001 KDF_CK, 3 HKDF, 3 X25519, 1 AEAD).
 - 2026-12-04 01:35: jig verify S4: C4 pass; C4b pass; C-VERIFY4 pass
+- 2026-12-04: S5 built. SPEC-2.0 §10 now says how the peer check works without a `peerDeviceId` parameter (against the loaded state's peer) and that a candidate `out.state` writes nothing. 1.x withSession tests ported where they apply: argument checks before the lock, plain-object result, foreign-conversation state, fn and store errors propagate, version mismatch, lock against ratchet forks (D13), crash points around putSession and the prekey deletion. Deleted with no v3 counterpart: OTP and replay-record flushing, tracker persistence and recovery flows.
+- 2026-12-04 01:43: jig verify S5: C5 pass; C5e pass; C-VERIFY5 pass
