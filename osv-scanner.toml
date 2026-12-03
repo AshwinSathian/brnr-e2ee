@@ -1,2 +1,16 @@
 # Ignored advisories for osv-scanner (scripts/security-check.sh and CI).
-# Each entry needs an id, an expiry (effectiveUntil) and a reason. None are needed today.
+# Each entry needs an id, an expiry (effectiveUntil) and a reason.
+
+# Dev-only minimatch 10.2.6 under typedoc and typescript-eslint, which need the 10.x API
+# (typedoc calls matchOne); the fixes exist only in minimatch 11. Neither tool calls
+# escape(), and both match only this repo's own patterns. Approved by the owner on
+# 2026-12-03. Re-check when typedoc and typescript-eslint accept minimatch 11.
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+effectiveUntil = 2027-03-31T00:00:00Z
+reason = "Dev-only minimatch 10 under typedoc and typescript-eslint; escape() is never called."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+effectiveUntil = 2027-03-31T00:00:00Z
+reason = "Dev-only minimatch 10 under typedoc and typescript-eslint; patterns come only from this repo's config."

@@ -108,7 +108,12 @@
     "cross-spawn": "7.1.2",
     "tar": "8.1.0",
     "glob": "14.0.7",
-    "minimatch": "11.0.10"
+    "@stryker-mutator/core": {
+      "minimatch": "11.0.10"
+    },
+    "license-checker-rseidelsohn": {
+      "minimatch": "11.0.10"
+    }
   },
   "publishConfig": {
     "access": "public",
