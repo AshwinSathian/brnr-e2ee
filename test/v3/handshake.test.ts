@@ -300,8 +300,10 @@ describe("initiateSession (§6.3)", () => {
     // SPEC 1.x §4.8: plain parameters (commitment, psk) are checked in signature order before step 1
     // parses the wire bundle. A well-formed commitment that doesn't match is IDENTITY_MISMATCH (above).
     for (const bad of ["x", b64uEncode(new Uint8Array(31)), 7, null]) {
+      const [t, k] = [tape.length, kemOps()];
       expectCode(() => initiate({ psk: bad }), "E2EE_INVALID_INPUT");
       expectCode(() => initiate({ commitment: bad }), "E2EE_INVALID_INPUT");
+      expect([tape.length, kemOps()]).toEqual([t, k]);
     }
     expectCode(
       () => initiate({ commitment: "x", psk: "x", peerBundle: { v: 2 } }),

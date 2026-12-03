@@ -29,6 +29,7 @@ Done when:
 - [one-way] SPEC-2.0 §5.3 amendments: `createInvite` also checks `kemEk == KeyGen(prekey.kemSeed).ek` and validates conversationId, bundle, prekey in that order; `verifyBundle` turns every `E2eeError` into false and lets non-`E2eeError` (library bugs) propagate. Reason: a bundle with a swapped ML-KEM key must not get an invite; a masked library bug would read as a bad bundle. Decided: owner 2026-12-04
 - ML-KEM-1024 stays despite the 75-180 ms Hermes estimate exceeding the 150 ms rule. Reason: owner accepts the cost; Hermes is unmeasured. Decided: owner 2026-12-04
 - C8 runs the dedicated `test/errors.codes.test.ts`. Reason: the old command matched no tests and passed vacuously. Decided: owner 2026-12-04
+- [one-way] SPEC-2.0 §6.3: `initiateSession` validates `commitment` and `psk` as plain parameters before parsing the bundle (SPEC 1.x §4.8), so a malformed commitment is `E2EE_INVALID_INPUT` and `E2EE_IDENTITY_MISMATCH` means a well-formed commitment that does not match. Reason: §4.8 already orders plain parameters first; the reference implementation must agree on the code. Rejected: running malformed commitments through verifyBundle (IDENTITY_MISMATCH), which breaks §4.8. Decided: agent 2026-12-04 (S3 review), owner to confirm
 
 ## Out of scope
 
@@ -135,3 +136,4 @@ Checks: C10, C-VERIFY9
 - 2026-12-04 01:12: jig verify S3: C3 pass; C-VERIFY3 pass
 - 2026-12-04: Owner approved the §5.3 amendments, the ML-KEM-1024 Hermes cost and the C8 rewrite (recorded as Decisions).
 - 2026-12-04 01:21: jig verify S3: C3 pass; C-VERIFY3 pass
+- 2026-12-04: S3 review: round 1 fix first (2 Important: KEM implicit rejection untested under a valid tag; psk checked after the bundle), fixed in c6e98c0; round 2 ready, 3 Nits. The owner Decisions of 2026-12-04 come from the owner's chat reply "Approve and keep going".
