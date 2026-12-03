@@ -10,6 +10,8 @@ export default tseslint.config(
       ".stryker-tmp/",
       "docs-site/",
       ".claude/",
+      // Research scripts, not shipped: they import noble directly to measure it.
+      "docs/research/",
     ],
   },
   js.configs.recommended,
