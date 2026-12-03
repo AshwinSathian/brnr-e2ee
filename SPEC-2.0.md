@@ -80,9 +80,11 @@ Encodings, input rules, timestamps, JCS, strict objects, parameter order, callba
   - Rule 1 uses `v: 3`.
   - Rule 2 applies to the nested `handshake` only, because the AD no longer has a `v`.
   - Rule 3 applies to the message's `suite` and the bundle's `suite`.
+  - A stored state with another `suite` is `E2EE_INVALID_STATE` (§9.1): state never comes from the wire, so it is corrupt, not from a newer peer.
   - The device-list rules are deleted.
   - There is one shape per struct, so the "suite shapes" paragraph is deleted.
   - Nested structs: `header`, `ad`, `handshake` and `founding`.
+- **String input (§4.7):** `parseMessage` and `parseBundle` refuse text longer than `MAX_WIRE_BYTES` UTF-16 code units with `E2EE_INVALID_INPUT` before `JSON.parse`. Object input keeps the checks it had: `parseMessage` measures `len(JCS)` after the parse, and a bundle has no size limit beyond its fixed field lengths. A string's UTF-16 length never exceeds its UTF-8 byte length, so no text within the limit is refused.
 - **Parameters (§4.8):** key-pair structs are `self` and `prekey`. Boolean verifiers are `verifyBundle`, `verifySafetyNumberPayload` and `verifyReportDisclosureItem`.
 
 ## 4. Labels
@@ -98,7 +100,7 @@ Every label is ASCII. Changing any label is a new suite.
 | `e2ee/s3/mk`      | message-key expansion info prefix (§7.3) |
 | `e2ee/s3/fp-id`   | safety-number identity digest (§11)      |
 
-No label is a prefix of another. Every hashed or derived input starts with a distinct label.
+No label is a prefix of another. Every top-level KDF, MAC and commitment input starts with a distinct label. Inner digests (`SHA-256(kemEk)`, `SHA-256(kemCt)`, `responderPrekeyDigest`, `adHash`) and the KDF_CK inputs `0x01` and `0x02` carry no label; each is used only at a fixed position inside a labelled input.
 
 ## 5. Keys, prekeys, bundles and invites
 
@@ -106,11 +108,11 @@ No label is a prefix of another. Every hashed or derived input starts with a dis
 
 ```ts
 DeviceIdentity { v: 3; deviceId; boxPk: B64u; boxSk: B64u }                  // X25519
-Prekey         { v: 3; prekeyId; pk: B64u; sk: B64u; kemSeed: B64u; psk: B64u; createdAt }
+Prekey         { v: 3; conversationId; prekeyId; pk: B64u; sk: B64u; kemSeed: B64u; psk: B64u; createdAt }
 ```
 
 - `generateIdentity(deviceId)`: one `seed` draw of 32 bytes. `boxSk = seed`, `boxPk = x25519.getPublicKey(seed)`.
-- `generatePrekey(prekeyId)` draws, in order:
+- `generatePrekey({ conversationId, prekeyId })` validates `conversationId` (an identifier, §4.3), then `prekeyId`, else `E2EE_INVALID_INPUT` with no draws. It copies `conversationId` into the record and draws, in order:
   1. `seed` 32 for the X25519 half: `sk = seed`, `pk = x25519.getPublicKey(seed)`;
   2. `kem-seed` 64: `kemSeed`;
   3. `psk` 32.
@@ -119,8 +121,8 @@ Prekey         { v: 3; prekeyId; pk: B64u; sk: B64u; kemSeed: B64u; psk: B64u; c
 
   `createdAt = now()`.
 
-- A `Prekey` holds no `kemEk`. The library recomputes it with `KeyGen(kemSeed)` whenever it needs it. This keeps a stored prekey under 400 bytes of JSON, below BRNR mobile's 2,048-byte secret-store cap.
-- **A prekey belongs to one conversation.** Consumers MUST NOT use it for a second conversation, MUST NOT rotate it while its conversation lives, and MUST NOT reuse a `prekeyId` on a device (§16).
+- A `Prekey` holds no `kemEk`. The library recomputes it with `KeyGen(kemSeed)` whenever it needs it. This keeps a stored prekey at most 469 bytes of JSON (a 128-byte `conversationId` and the largest `prekeyId`), below BRNR mobile's 2,048-byte secret-store cap.
+- **A prekey belongs to one conversation, and the library enforces it.** `createInvite` and `acceptSession` refuse a prekey whose `conversationId` is not theirs. Without this, the holder of one invite could found any other unfounded conversation of the same device: the commitment is a hash of public data and the attacker knows that invite's `psk`, so the `pskTag` and `SK` checks pass for any `conversationId` (security review 2026-12-04). Consumers also MUST NOT use a prekey for a second conversation, MUST NOT rotate it while its conversation lives, and MUST NOT reuse a `prekeyId` on a device (§16).
 
 ### 5.2 Bundle
 
@@ -139,7 +141,7 @@ c = SHA-256("e2ee/s3/invite" ‖ lp(UTF-8(conversationId)) ‖ lp(UTF-8(bundle.d
             ‖ u32be(bundle.prekeyId) ‖ bundle.prekeyPk ‖ SHA-256(bundle.kemEk) ‖ lp(UTF-8(bundle.suite)))
 ```
 
-- `createInvite({ conversationId, bundle, prekey })` returns `{ commitment: b64u(c), psk: prekey.psk }`. It checks that `bundle` was built from `prekey` (equal `prekeyId` and `prekeyPk`, then equal `kemEk` with `KeyGen(prekey.kemSeed)`, one ML-KEM keygen), else `E2EE_INVALID_INPUT`. The parameters are validated in order: `conversationId`, then `bundle` (wire), then `prekey` (state). The `kemEk` check stops a consumer from committing to a bundle whose ML-KEM key was swapped, for example in a copy fetched back from the server: the initiator would encapsulate to a key the responder can't decapsulate, and the conversation would fail at its first message.
+- `createInvite({ conversationId, bundle, prekey })` returns `{ commitment: b64u(c), psk: prekey.psk }`. It checks that `prekey.conversationId == conversationId`, then that `bundle` was built from `prekey` (equal `prekeyId` and `prekeyPk`, then equal `kemEk` with `KeyGen(prekey.kemSeed)`, one ML-KEM keygen), else `E2EE_INVALID_INPUT`. The parameters are validated in order: `conversationId`, then `bundle` (wire), then `prekey` (state). The `kemEk` check stops a consumer from committing to a bundle whose ML-KEM key was swapped, for example in a copy fetched back from the server: the initiator would encapsulate to a key the responder can't decapsulate, and the conversation would fail at its first message.
 - `verifyBundle({ conversationId, bundle, commitment })` returns true iff `bundle` parses and its `c` equals `commitment`, compared in constant time. It never throws on any input: every `E2eeError` becomes `false`. An error that is not an `E2eeError` can only come from a bug in the library, and it propagates rather than being reported as a bad bundle.
 - **The invite is a bearer secret.** Anyone who holds `commitment` and `psk` can found the session. Consumers deliver both outside the server: in BRNR, in the URL fragment of the invite link. They never send `psk` to the server, and never log it.
 - A conversation joined without the invite, for example by a typed code, has no `c` or `psk`, so **it cannot be founded**. That is deliberate: such a join would have no authentication.
@@ -156,6 +158,8 @@ pskTag = HMAC-SHA256(tagKey, lp(UTF-8(conversationId)) ‖ initiatorBoxPk ‖ in
 ```
 
 `pskTag` lets the responder reject a founding message from anyone without the invite with two hashes, **before** it spends an ML-KEM keygen and a decapsulation, which take tens of milliseconds on a low-end phone. Without the tag, a server could keep a creator's phone busy by flooding it with forged handshakes. The tag adds no security beyond `psk` in the KDF; it exists for cost.
+
+The tag covers the handshake, not the message body. A server that relays a genuine founding message holds a valid handshake, and can resend it with other headers or ciphertexts: each copy costs the responder one keygen and one decapsulation, then fails with `E2EE_DECRYPT_FAILED` and stores nothing. This lasts only until the genuine message is accepted, after which the conversation has a state, so every copy goes to `decrypt` against it (§8) with no ML-KEM work. It is a denial of service by the party that can already drop every message, so the library does not cache `SK` across calls to stop it.
 
 The initiator's device id is `ad.senderDeviceId` (§7.3). The responder's identity is bound through the KDF `info`, not through handshake fields.
 
@@ -200,7 +204,7 @@ Inside `withSession`, the caller pre-loads `prekey = await store.getPrekey(messa
 1. Strict parse of `message`. `message.handshake` must be present, else `E2EE_HANDSHAKE_REQUIRED`.
 2. `ad.conversationId == conversationId` and `ad.recipientDeviceId == self.deviceId`, else `E2EE_AD_MISMATCH`.
 3. `initiatorBoxPk ≠ self.boxPk`, else `E2EE_INVALID_INPUT` (reflection).
-4. `lookupPrekey(prekeyId)` returns a prekey, else `E2EE_PREKEY_UNKNOWN` (`undefined` and `null` both mean nothing). Its `prekeyId` must equal the requested id, and `pk == x25519.getPublicKey(sk)`, else `E2EE_INVALID_STATE`.
+4. `lookupPrekey(prekeyId)` returns a prekey, else `E2EE_PREKEY_UNKNOWN` (`undefined` and `null` both mean nothing). Its `prekeyId` must equal the requested id, and `pk == x25519.getPublicKey(sk)`, else `E2EE_INVALID_STATE`. Its `conversationId` must equal `conversationId`, else `E2EE_PREKEY_UNKNOWN`: the device has no prekey with that id for this conversation. The `prekeyId` and `pk` checks come first, so a record failing both gives `E2EE_INVALID_STATE`.
 5. Recompute `pskTag` with `prekey.psk` and compare in constant time, else `E2EE_DECRYPT_FAILED`. No ML-KEM work happens before this step.
 6. `(kemEk, dk) = KeyGen(prekey.kemSeed)`. `SS = Decaps(dk, kemCt)`. Compute `SK` with `psk = prekey.psk` (§6.2).
 7. Return a **candidate** state:
@@ -268,8 +272,8 @@ The input state is never mutated, and every failure leaves it unchanged.
 2. `JCS(message.ad) == JCS(expectedAd)`, `expectedAd.conversationId == state.conversationId`, `expectedAd.senderDeviceId == state.peerDeviceId` and `expectedAd.recipientDeviceId == state.selfDeviceId`, else `E2EE_AD_MISMATCH`.
 3. If `message.handshake` is present:
    - if `state.role` is `"initiator"` → `E2EE_INVALID_INPUT`, because a responder never founds;
-   - if `JCS(message.handshake) ≠ JCS(state.founding)` → `E2EE_SESSION_EXISTS`, because the conversation already has its one session. The consumer ends the conversation (§8).
-4. Run the Double Ratchet steps of SPEC 1.x §7.6 step 5 (0 to 5) and `skip`, with skipped keys keyed by `(dh, n)`.
+   - if `JCS(message.handshake) ≠ JCS(state.founding)` → `E2EE_SESSION_EXISTS`, because the conversation already has its one session. The consumer drops the message and keeps the conversation (§8): anyone can cause this code.
+4. Run the Double Ratchet steps of SPEC 1.x §7.6 step 5 (0 to 5) and `skip`, with skipped keys keyed by `(dh, n)`, and one change to step 5.4: when `pn − Nr > MAX_SKIP`, `skip(S, pn)` is not run and no key of the old receiving chain is derived or stored. This also holds when there is no receiving chain yet (a responder's first decrypt), where 1.x raised `E2EE_SKIP_TOO_LARGE` with nothing to derive; `pn ≤ Nr` skips nothing, as in 1.x. Those messages are lost (more than `MAX_SKIP` of them). Failing instead would leave every later chain unreadable as well, because each new chain's `pn` repeats the gap, so a peer that truly lost more than `MAX_SKIP` messages could never be heard again (decision review 2026-12-04). A late copy of an abandoned message is `E2EE_DUPLICATE_MESSAGE` while its `dh` is in `prevRemoteDh`, and `E2EE_DECRYPT_FAILED` after, through a new DH ratchet whose open fails. Step 5.5 is unchanged: `n − Nr > MAX_SKIP` on the current chain is `E2EE_SKIP_TOO_LARGE`.
 5. Compute `mk'`, open → `E2EE_DECRYPT_FAILED`, unpad → `E2EE_INVALID_PADDING`.
 6. Commit: delete the used skipped key, clear `pending`, and apply §9.3. Return `{ state, plaintext, messageKey: mk' }`.
 
@@ -278,15 +282,15 @@ The replay rule is SPEC 1.x §7.6 restricted to one session. A replay is detecte
 ## 8. One session per conversation
 
 - A conversation has at most one state, and a state has exactly one session.
-- **Nothing re-founds a session.** These events end the conversation:
-  - the initiator loses its state;
-  - the responder loses its state after accepting;
-  - the responder sees `E2EE_SESSION_EXISTS`;
-  - the initiator sees `E2EE_SKIP_TOO_LARGE`, a persistent `E2EE_DECRYPT_FAILED`, or an unreadable state.
+- **Nothing re-founds a session.** Only local events end the conversation:
+  - a device loses its state, or its state is unreadable (`E2EE_INVALID_STATE` from `parseState`);
+  - the consumer's own rule, for example no successfully decrypted message for a period the consumer chooses.
 
   The consumer then shows that the conversation can't continue, and offers a new invite.
 
-- The library gives no recovery signals. `SKIP_TOO_LARGE` and repeated decrypt failures are reported as errors, and what to do about them is the consumer's choice. In BRNR that means ending the chat.
+- **An error from `decrypt` or `acceptSession` drops that one message and nothing else.** `E2EE_SESSION_EXISTS`, `E2EE_SKIP_TOO_LARGE`, `E2EE_DUPLICATE_MESSAGE` and `E2EE_DECRYPT_FAILED` are all raised before or instead of authentication, so anyone who can post a message can cause them: a copy of a genuine message with one handshake character changed gives `E2EE_SESSION_EXISTS`, and a fresh `dh` with `n = 5000` gives `E2EE_SKIP_TOO_LARGE`. If they ended the conversation, one forged message would end it for good, which is worse than dropping messages (crypto review 2026-12-04). The state is unchanged by any failed call, so later genuine messages still decrypt.
+- The library gives no recovery signals. A peer that really did skip more than `MAX_SKIP` messages leaves the rest of that chain undecryptable, and the conversation heals at the peer's next ratchet step (§7.7 step 4), which follows the next message the peer receives.
+- **Consumer timeout (recommended):** end a conversation when the device has sent at least one message since its last successful decrypt and that decrypt is more than 7 days old. A timer that counts only successful decrypts cannot be reset by forged traffic, and a quiet conversation in which nobody writes never ends by it. A device wall-clock jump can fire it early; that is the consumer's choice to accept, since nothing re-founds.
 - **Liveness.** A responder whose prekey is gone (it accepted, then lost the state) fails with `E2EE_PREKEY_UNKNOWN` on any new founding attempt. A hostile server can drop messages, which it always could, but it can no longer force re-initiations (THREATMODEL 1.x item 2 is gone).
 - **Consumer rule:** the responder's client sends one control message as soon as it accepts. That ends the initiator's `pending` phase, so later messages stop carrying the 2.3 KB handshake.
 
@@ -382,13 +386,14 @@ Consumers SHOULD do this when the conversation's timer ends, and not only at the
 The libsignal chain, `Fp32` and `digits30`, are SPEC 1.x §12, unchanged. `SAFETY_NUMBER_VERSION` becomes 2. The fingerprint key is no longer an account signing key. It is a 32-byte identity digest taken from the state:
 
 ```
-idDigest(initiator) = SHA-256("e2ee/s3/fp-id" ‖ 0x01 ‖ lp(UTF-8(deviceId)) ‖ boxPk)
+idDigest(initiator) = SHA-256("e2ee/s3/fp-id" ‖ 0x01 ‖ lp(UTF-8(deviceId)) ‖ boxPk ‖ SHA-256(JCS(founding)))
 idDigest(responder) = SHA-256("e2ee/s3/fp-id" ‖ 0x02 ‖ lp(UTF-8(deviceId)) ‖ boxPk ‖ responderPrekeyDigest)
 ```
 
 - `safetyNumber(state)` computes both digests from the state. Local is `self*`, and remote is `peer*`, placed by `role`. It uses the device ids as `stableId`, and returns `{ digits, groups, qrPayload }` as in 1.x.
 - `verifySafetyNumberPayload(local, scanned)` is unchanged, apart from the version.
 - The responder digest covers the prekey and `SHA-256(kemEk)`, so comparing numbers also detects a substituted ML-KEM key.
+- The initiator digest covers the founding handshake, so the number is the same on both sides only if both hold the same founding. Someone who has the invite and can compute the initiator's X25519 `boxSk` from `boxPk` (a quantum attacker) can found as the initiator with their own `ek`, `m` and `dhs`, and the server can drop the real founding message. Without the founding in the digest, both screens would show the same digits (crypto review 2026-12-04). With it, the two digests cover every input to `SK` except `psk`, which `pskTag` checks: the identities and device ids, `ek` and `kemCt` through the founding, and `SPK_B`, `prekeyId` and `kemEk` through `responderPrekeyDigest`. Equal numbers therefore confirm the same `SK` without putting a secret-derived value on screen.
 
 ## 12. Report disclosure
 
@@ -416,15 +421,15 @@ The 1.x discipline is unchanged: each check maps to exactly one code, `details` 
 | Code                       | Raised when                                                                                                                                                                                                     |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `E2EE_UNSUPPORTED_VERSION` | Unknown `v` on any struct, including any 1.x struct                                                                                                                                                             |
-| `E2EE_UNSUPPORTED_SUITE`   | `suite` other than the v3 suite                                                                                                                                                                                 |
+| `E2EE_UNSUPPORTED_SUITE`   | A message's or bundle's `suite` other than the v3 suite                                                                                                                                                         |
 | `E2EE_INVALID_INPUT`       | Wire struct fails §3; reflection; a handshake sent to an initiator; bad parameters; a report with invalid UTF-8; over `MAX_WIRE_BYTES`; received counters out of range; `createInvite` with a mismatched prekey |
 | `E2EE_INVALID_STATE`       | State or key pair fails §3 or §9.2; `serializeState` on a candidate; `encrypt` without a sending chain; `Ns` at 2^31−1; a prekey from `lookupPrekey` that doesn't match                                         |
 | `E2EE_INVALID_KEY`         | An all-zero X25519 result; a `kemEk` that fails the FIPS 203 check                                                                                                                                              |
 | `E2EE_IDENTITY_MISMATCH`   | `initiateSession` with a bundle that fails the commitment                                                                                                                                                       |
-| `E2EE_PREKEY_UNKNOWN`      | `lookupPrekey` returns nothing                                                                                                                                                                                  |
+| `E2EE_PREKEY_UNKNOWN`      | `lookupPrekey` returns nothing, or a prekey of another conversation                                                                                                                                             |
 | `E2EE_HANDSHAKE_REQUIRED`  | `acceptSession` on a message without a handshake                                                                                                                                                                |
 | `E2EE_SESSION_EXISTS`      | A responder state receives a different founding handshake                                                                                                                                                       |
-| `E2EE_SKIP_TOO_LARGE`      | A skip over `MAX_SKIP`                                                                                                                                                                                          |
+| `E2EE_SKIP_TOO_LARGE`      | A skip over `MAX_SKIP` within the current receiving chain (§7.7 step 4)                                                                                                                                         |
 | `E2EE_DUPLICATE_MESSAGE`   | A replay inside the window (§7.7)                                                                                                                                                                               |
 | `E2EE_DECRYPT_FAILED`      | AEAD failure, which includes every handshake forgery; DR step 5.0                                                                                                                                               |
 | `E2EE_INVALID_PADDING`     | AEAD succeeded but unpad failed                                                                                                                                                                                 |
@@ -436,21 +441,21 @@ Deleted codes: `E2EE_BUNDLE_SIGNATURE_INVALID`, `E2EE_DEVICE_LIST_INVALID`, `E2E
 
 ## 15. Limits
 
-| Limit                       | Value                                                                                                                                                            |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MAX_PLAINTEXT_BYTES`       | 8,192                                                                                                                                                            |
-| `PADDING_BUCKETS`           | as in 1.x                                                                                                                                                        |
-| `MAX_WIRE_BYTES`            | **16,384**. Estimated worst case about 14.3 KB with ML-KEM-1024; the exact figure comes from the `wire-size-v3.json` vector, and is recorded here when it exists |
-| `MAX_SKIP`                  | 1,000                                                                                                                                                            |
-| `MAX_SKIPPED_KEYS`          | 2,000                                                                                                                                                            |
-| `SKIPPED_KEY_TTL_MS`        | 30 days                                                                                                                                                          |
-| `MAX_PREV_REMOTE_DH`        | 64                                                                                                                                                               |
-| `FINGERPRINT_ITERATIONS`    | 5,200                                                                                                                                                            |
-| `SAFETY_NUMBER_DIGITS`      | 60                                                                                                                                                               |
-| `SAFETY_NUMBER_VERSION`     | **2**                                                                                                                                                            |
-| `MAX_ID_BYTES`              | 128                                                                                                                                                              |
-| `MAX_INT`                   | 2^31−1                                                                                                                                                           |
-| `FUTURE_STAMP_TOLERANCE_MS` | 24 h                                                                                                                                                             |
+| Limit                       | Value                                                                                                                                                                                                |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAX_PLAINTEXT_BYTES`       | 8,192                                                                                                                                                                                                |
+| `PADDING_BUCKETS`           | as in 1.x                                                                                                                                                                                            |
+| `MAX_WIRE_BYTES`            | **16,384**. Worst case with ML-KEM-1024: 13,926 bytes (`wire-size-v3.json`: 128-byte ids, the founding handshake attached, maximum counters, an 8,192-byte plaintext), leaving 2,458 bytes of margin |
+| `MAX_SKIP`                  | 1,000                                                                                                                                                                                                |
+| `MAX_SKIPPED_KEYS`          | 2,000                                                                                                                                                                                                |
+| `SKIPPED_KEY_TTL_MS`        | 30 days                                                                                                                                                                                              |
+| `MAX_PREV_REMOTE_DH`        | 64                                                                                                                                                                                                   |
+| `FINGERPRINT_ITERATIONS`    | 5,200                                                                                                                                                                                                |
+| `SAFETY_NUMBER_DIGITS`      | 60                                                                                                                                                                                                   |
+| `SAFETY_NUMBER_VERSION`     | **2**                                                                                                                                                                                                |
+| `MAX_ID_BYTES`              | 128                                                                                                                                                                                                  |
+| `MAX_INT`                   | 2^31−1                                                                                                                                                                                               |
+| `FUTURE_STAMP_TOLERANCE_MS` | 24 h                                                                                                                                                                                                 |
 
 Deleted: `MAX_SESSIONS`, `MAX_ACCEPTED_HANDSHAKES`, `MAX_RECOVERIES_PER_DAY`, `RECOVERY_*`, `REFRESH_INTERVAL_MS`, `RETIRED_SESSION_TTL_MS`, `MAX_PENDING_RECORDS`, `MAX_DEVICES`, `MAX_SUITES` and `MAX_STABLE_ID_BYTES`.
 
@@ -474,11 +479,11 @@ Consumers MUST:
    - Publish the bundle for the whole life of the conversation.
    - Never rotate the prekey or reuse a `prekeyId`.
 5. **Never let the responder found a session.** The library enforces this in `decrypt` (§7.7 step 3). The app must also never call `initiateSession` from the creator's side.
-6. **End the conversation on the events of §8,** and never try to re-found it.
+6. **End the conversation only on the local events of §8,** never on an error from an incoming message, and never try to re-found it.
 7. **Delete the session, the prekey and the stored invite** when the conversation ends, on its timer. Then run a sweep at launch for anything missed.
 8. **Never send error codes or their timing to the server.**
 9. **Enforce a server cap of at least `MAX_WIRE_BYTES`** on posted messages, and require canonical payloads where reports are supported.
-10. **Never restore session state from backups.**
+10. **Never restore session state from backups.** Keep the KeyStore out of OS and cloud backup and sync: on iOS a `…ThisDeviceOnly` keychain accessibility class, on Android `allowBackup=false` or the store's files excluded from backup rules, on web no export of IndexedDB. §18 lists what a restored state costs.
 
 ## 17. Versioning
 
@@ -496,14 +501,14 @@ These replace the relevant parts of THREATMODEL.md for 2.0.
 - **Authentication against an adversary who knows every X25519 private key.** This covers a future quantum attacker.
   - The responder is authenticated by `c`, which is SHA-256 delivered outside the server.
   - The initiator is authenticated by `psk`.
-  - Both hold only against parties without the invite.
+  - Both hold only against parties without the invite. Against a holder of the invite, the initiator is authenticated only by its X25519 identity classically, and by comparing safety numbers against a quantum attacker (§11).
 - **The prekey is deleted once the session is durable.** A device stolen afterwards can't decrypt a recorded handshake.
 
 **What 2.0 does not give:**
 
 - **Post-compromise security against a quantum adversary.** A state stolen mid-conversation stays readable, by an attacker with a future quantum computer, until the conversation ends. There is no PQ ratchet.
 - **Protection from the web app's server.** On web, whoever serves the JavaScript can read the fragment, and so the invite. The quantum-resistant authentication holds against the network and the message server, not against the web app's host.
-- **Anything against a holder of the invite.** The invite is a bearer secret, and anyone holding it can be the initiator. Safety numbers are the check against a stolen invite.
+- **Anything against a holder of the invite.** The invite is a bearer secret, and anyone holding it can be the initiator. Safety numbers are the check against a stolen invite, including by a quantum attacker, because they cover the founding handshake (§11).
 
 **Accepted by the owner on 2026-12-03:**
 
@@ -512,7 +517,7 @@ These replace the relevant parts of THREATMODEL.md for 2.0.
 - **No constant-time claim for ML-KEM in JS.** The noble README says so, and THREATMODEL 1.x item 16 stands for X25519. Local timing attackers are out of scope.
 - **No zeroisation:** keys pass through JS strings (1.x item 8).
 
-**Kept from 1.x:** metadata is visible to the server (item 9); report disclosure is not franking (item 10); state rollback loses messages, and the random nonce keeps it from repeating a nonce (item 11); error codes reveal local state (item 12); the release pipeline (item 14); the trusted RNG (item 20).
+**Kept from 1.x:** metadata is visible to the server (item 9); report disclosure is not franking (item 10); state rollback (item 11), which costs more than lost messages: a restored receiver accepts already-delivered messages again, so the server can replay them; a restored sender reuses message keys at the same `(dh, n)` for new plaintexts (the random nonce keeps every `(key, nonce)` pair distinct, but a report disclosure of one message's `mk'` also opens its twin); and a restored state brings back chain and skipped keys that had been deleted, which undoes forward secrecy for whoever holds the backup. `withSession`'s version check does not catch a full restore. Hence §16 item 10; error codes reveal local state (item 12); the release pipeline (item 14); the trusted RNG (item 20).
 
 ## 19. Test vectors
 

@@ -10,7 +10,7 @@ import { checkDistinct, type Ctx } from "../context.js";
 import { fail } from "../errors.js";
 import { fromJsonText, parseStrict, readParams } from "../parse.js";
 import { kemEkValid, kemKeygen, x25519PublicKey } from "../primitives.js";
-import { SUITE, SUITES } from "./constants.js";
+import { LIMITS, SUITE, SUITES } from "./constants.js";
 import { bundleSchema, identitySchema, prekeySchema } from "./schemas.js";
 import type { Bundle, DeviceIdentity, Prekey } from "./types.js";
 
@@ -24,13 +24,21 @@ export const parsePrekey = (x: unknown): Prekey =>
   parseStrict(prekeySchema, x, "state", { v: 3 });
 
 /** SPEC-2.0 §5.2: strict parse, then the FIPS 203 §7.2 check on kemEk → E2EE_INVALID_KEY. */
+/**
+ * Wire JSON text, refused before JSON.parse when longer than MAX_WIRE_BYTES. A string's UTF-16 length
+ * never exceeds its UTF-8 byte length, so this never refuses text that fits.
+ */
+export function fromWireText(x: unknown): unknown {
+  if (typeof x === "string" && x.length > LIMITS.MAX_WIRE_BYTES)
+    fail("E2EE_INVALID_INPUT", "wire text over MAX_WIRE_BYTES");
+  return fromJsonText(x, "E2EE_INVALID_INPUT");
+}
+
 export function parseBundle(x: unknown): Bundle {
-  const b = parseStrict(
-    bundleSchema,
-    fromJsonText(x, "E2EE_INVALID_INPUT"),
-    "wire",
-    { v: 3, suites: { of: (o) => [o["suite"]], known: SUITES } },
-  );
+  const b = parseStrict(bundleSchema, fromWireText(x), "wire", {
+    v: 3,
+    suites: { of: (o) => [o["suite"]], known: SUITES },
+  });
   if (!kemEkValid(raw(b.kemEk)))
     fail("E2EE_INVALID_KEY", "kemEk fails the encapsulation-key check");
   return b;
@@ -48,8 +56,14 @@ export function generateIdentity(ctx: Ctx, deviceId: string): DeviceIdentity {
 }
 
 /** SPEC-2.0 §5.1 and §13: draws seed 32, kem-seed 64, psk 32. */
-export function generatePrekey(ctx: Ctx, prekeyId: number): Prekey {
+export function generatePrekey(ctx: Ctx, params: unknown): Prekey {
   const now = ctx.clock();
+  const { conversationId, prekeyId } = readParams(params, [
+    "conversationId",
+    "prekeyId",
+  ] as const);
+  if (!isOpaqueId(conversationId))
+    fail("E2EE_INVALID_INPUT", "invalid conversationId");
   if (!isIntIn(prekeyId, 1, MAX_INT))
     fail("E2EE_INVALID_INPUT", "invalid prekeyId");
   const seed = ctx.draw(32, "seed");
@@ -59,6 +73,7 @@ export function generatePrekey(ctx: Ctx, prekeyId: number): Prekey {
   checkDistinct(kemSeed.subarray(0, 32), kemSeed.subarray(32));
   return {
     v: 3,
+    conversationId,
     prekeyId,
     pk: b64uEncode(x25519PublicKey(seed)),
     sk: b64uEncode(seed),

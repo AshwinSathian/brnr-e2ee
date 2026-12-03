@@ -44,7 +44,7 @@ const conv = "conv-1";
 const { e, tape } = makeE2ee("handshake");
 const alice = e.generateIdentity("alice");
 const bob = e.generateIdentity("bob");
-const prekey = e.generatePrekey(7);
+const prekey = e.generatePrekey({ conversationId: conv, prekeyId: 7 });
 const bundle = e.buildBundle({ device: bob, prekey });
 const { commitment, psk } = e.createInvite({
   conversationId: conv,
@@ -254,7 +254,10 @@ describe("initiateSession (§6.3)", () => {
   });
 
   it("a bundle that fails the commitment → E2EE_IDENTITY_MISMATCH, before any draw or KEM op", () => {
-    const other = e.buildBundle({ device: bob, prekey: e.generatePrekey(8) });
+    const other = e.buildBundle({
+      device: bob,
+      prekey: e.generatePrekey({ conversationId: conv, prekeyId: 8 }),
+    });
     const cases: Record<string, unknown>[] = [
       { peerBundle: other },
       { peerBundle: { ...bundle, deviceId: "bob2" } },
@@ -494,7 +497,7 @@ describe("acceptSession (§6.4)", () => {
         () => accept(message(), { lookupPrekey: () => null }),
         "E2EE_PREKEY_UNKNOWN",
       );
-      const other = e.generatePrekey(8);
+      const other = e.generatePrekey({ conversationId: conv, prekeyId: 8 });
       for (const p of [
         other,
         { ...prekey, prekeyId: 8 },

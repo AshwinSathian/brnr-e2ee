@@ -3,12 +3,13 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { E2eeError } from "../../src/errors.js";
-import { makeE2ee, RUNS } from "./helpers.js";
+import { LIMITS } from "../../src/v3/constants.js";
+import { expectCode, found, makeE2ee, party, RUNS, send } from "./helpers.js";
 
 const { e } = makeE2ee("parsers");
 const good = e.buildBundle({
   device: e.generateIdentity("bob"),
-  prekey: e.generatePrekey(1),
+  prekey: e.generatePrekey({ conversationId: "conv-1", prekeyId: 1 }),
 });
 const ALLOWED = new Set([
   "E2EE_INVALID_INPUT",
@@ -55,5 +56,23 @@ describe("parseBundle properties", () => {
       fc.property(fc.string(), (s) => ALLOWED.has(outcome(s))),
       { numRuns: RUNS },
     );
+  });
+});
+
+describe("wire text over MAX_WIRE_BYTES is refused before JSON.parse (security review 2026-12-04)", () => {
+  it("a valid message or bundle padded past 16,384 characters → E2EE_INVALID_INPUT; at the limit it parses", () => {
+    const a = party("cap-a");
+    const b = party("cap-b");
+    found(a, b);
+    const m = send(a, b, "x");
+    for (const [parse, v] of [
+      [(t: string) => e.parseMessage(t), m],
+      [(t: string) => e.parseBundle(t), good],
+    ] as const) {
+      const text = JSON.stringify(v);
+      const fits = text + " ".repeat(LIMITS.MAX_WIRE_BYTES - text.length);
+      expect(parse(fits)).toEqual(v);
+      expectCode(() => parse(fits + " "), "E2EE_INVALID_INPUT");
+    }
   });
 });

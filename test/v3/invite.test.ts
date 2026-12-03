@@ -16,11 +16,11 @@ import type { Bundle } from "../../src/v3/types.js";
 import { expectCode, makeE2ee, RUNS, toHex } from "./helpers.js";
 
 const raw = (s: string) => b64uDecode(s)!;
+const conv = "conv-1";
 const { e } = makeE2ee("invite");
 const device = e.generateIdentity("bob");
-const prekey = e.generatePrekey(9);
+const prekey = e.generatePrekey({ conversationId: conv, prekeyId: 9 });
 const bundle = e.buildBundle({ device, prekey });
-const conv = "conv-1";
 
 /** SPEC-2.0 §5.3, written out from the text. */
 const specC = (conversationId: string, b: Bundle) =>
@@ -47,8 +47,15 @@ describe("createInvite", () => {
     expect(raw(inv.commitment)).toHaveLength(32);
   });
 
+  it("a prekey made for another conversation → E2EE_INVALID_INPUT (a prekey belongs to one conversation, §5.1)", () => {
+    expectCode(
+      () => e.createInvite({ conversationId: "conv-2", bundle, prekey }),
+      "E2EE_INVALID_INPUT",
+    );
+  });
+
   it("a bundle not built from the prekey → E2EE_INVALID_INPUT", () => {
-    const other = e.generatePrekey(10);
+    const other = e.generatePrekey({ conversationId: conv, prekeyId: 10 });
     const otherBundle = e.buildBundle({ device, prekey: other });
     expectCode(
       () =>
@@ -133,7 +140,7 @@ describe("verifyBundle", () => {
   it("every bound field, and the conversation, changes c", () => {
     const other = e.buildBundle({
       device: e.generateIdentity("eve"),
-      prekey: e.generatePrekey(11),
+      prekey: e.generatePrekey({ conversationId: conv, prekeyId: 11 }),
     });
     for (const k of [
       "deviceId",

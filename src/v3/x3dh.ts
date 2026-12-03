@@ -11,7 +11,7 @@ import {
 import { checkDistinct, type Ctx } from "../context.js";
 import { fail } from "../errors.js";
 import { jcs } from "../jcs.js";
-import { fromJsonText, parseStrict, readParams } from "../parse.js";
+import { parseStrict, readParams } from "../parse.js";
 import {
   ctEqual,
   hkdfSha256,
@@ -25,7 +25,13 @@ import {
 } from "../primitives.js";
 import { LEN, LIMITS, SUITE, SUITES } from "./constants.js";
 import { inviteCommitment } from "./invite.js";
-import { parseBundle, parseIdentity, parsePrekey, raw } from "./keys.js";
+import {
+  fromWireText,
+  parseBundle,
+  parseIdentity,
+  parsePrekey,
+  raw,
+} from "./keys.js";
 import { kdfRk } from "./ratchet.js";
 import { messageSchema } from "./schemas.js";
 import type { State } from "./state.js";
@@ -40,16 +46,11 @@ const enc = b64uEncode;
 
 /** SPEC 1.x §4.7 parse of MessageV3, plus MAX_WIRE_BYTES. */
 export function parseMessage(input: unknown): MessageV3 {
-  const m = parseStrict(
-    messageSchema,
-    fromJsonText(input, "E2EE_INVALID_INPUT"),
-    "wire",
-    {
-      v: 3,
-      nested: (o) => [[o["handshake"], 3]],
-      suites: { of: (o) => [o["suite"]], known: SUITES },
-    },
-  ) as MessageV3;
+  const m = parseStrict(messageSchema, fromWireText(input), "wire", {
+    v: 3,
+    nested: (o) => [[o["handshake"], 3]],
+    suites: { of: (o) => [o["suite"]], known: SUITES },
+  }) as MessageV3;
   // Unreachable: the largest valid message is about 14.3 KB (SPEC-2.0 §15). Kept because §4.7 requires it.
   // Stryker disable all: unreachable, see above
   if (jcs(m).length > LIMITS.MAX_WIRE_BYTES)
@@ -248,6 +249,10 @@ export function acceptSession(ctx: Ctx, params: unknown): SessionState {
     enc(x25519PublicKey(raw(prekey.sk))) !== prekey.pk
   )
     fail("E2EE_INVALID_STATE", "lookupPrekey returned a mismatched key");
+  // A prekey founds only its own conversation: without this, any invite holder could found any other
+  // unfounded conversation of this device with their psk (SPEC-2.0 §5.1).
+  if (prekey.conversationId !== p.conversationId)
+    fail("E2EE_PREKEY_UNKNOWN", "no such prekey for this conversation");
   // 5. No ML-KEM work before this check.
   const psk = raw(prekey.psk);
   if (!ctEqual(pskTag(psk, p.conversationId, h), raw(h.pskTag)))

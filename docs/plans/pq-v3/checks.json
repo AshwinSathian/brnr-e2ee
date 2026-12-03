@@ -142,7 +142,7 @@
       "id": "C7",
       "slice": "S7",
       "kind": "differential",
-      "cmd": "npm run vectors:check:v3 && npm run ref:check:v3",
+      "cmd": "npm run vectors:check:v3 && npm run ref:check:v3 && npx vitest run test/v3/vectors.test.ts test/v3/interop.test.ts",
       "expect": {
         "exit": 0
       },
@@ -193,7 +193,7 @@
       "id": "C7b",
       "slice": "S7",
       "kind": "acceptance",
-      "cmd": "for f in bundle-v3 invite-v3 x3dh-v3 ratchet-linear ratchet-skip ratchet-interleaved aead-ad-v3 padding wire-size-v3 fingerprint safety-number-v2 report-v3 state-schema-v3 handshake-resend-v3 jcs negative-v3; do test -f vectors/v3/$f.json || exit 1; done && ! grep -q 'recorded here when it exists' SPEC-2.0.md",
+      "cmd": "for f in bundle-v3 invite-v3 x3dh-v3 ratchet-linear-v3 ratchet-skip-v3 ratchet-interleaved-v3 aead-ad-v3 padding wire-size-v3 fingerprint safety-number-v2 report-v3 state-schema-v3 handshake-resend-v3 jcs negative-v3; do test -f vectors/v3/$f.json || exit 1; done && ! grep -q 'recorded here when it exists' SPEC-2.0.md",
       "expect": {
         "exit": 0
       },

@@ -95,7 +95,10 @@ export const adOf = (from: Party, to: Party, conv = CONV): AssociatedData => ({
 
 /** B publishes a bundle and invite; A founds the session. */
 export function found(a: Party, b: Party, prekeyId = 1, conv = CONV): void {
-  const prekey = b.e.generatePrekey(prekeyId);
+  const prekey = b.e.generatePrekey({
+    conversationId: conv,
+    prekeyId: prekeyId,
+  });
   b.prekeys.set(prekeyId, prekey);
   const bundle = b.e.buildBundle({ device: b.device, prekey });
   const inv = b.e.createInvite({ conversationId: conv, bundle, prekey });
@@ -108,11 +111,16 @@ export function found(a: Party, b: Party, prekeyId = 1, conv = CONV): void {
   });
 }
 
-export function send(from: Party, to: Party, text: string): MessageV3 {
+export function send(
+  from: Party,
+  to: Party,
+  text: string,
+  conv = CONV,
+): MessageV3 {
   const r = from.e.encrypt({
     state: from.state as SessionState,
     plaintext: new TextEncoder().encode(text),
-    ad: adOf(from, to),
+    ad: adOf(from, to, conv),
   });
   from.state = r.state;
   return r.message;

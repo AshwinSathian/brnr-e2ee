@@ -75,7 +75,10 @@
     "check:all": "npm run verify && npm run check:security",
     "vectors:gen": "node --import ./scripts/ts-hooks.mjs scripts/gen-vectors.ts",
     "vectors:check": "node --import ./scripts/ts-hooks.mjs scripts/gen-vectors.ts --check",
+    "vectors:gen:v3": "node --import ./scripts/ts-hooks.mjs scripts/gen-vectors-v3.ts",
+    "vectors:check:v3": "node --import ./scripts/ts-hooks.mjs scripts/gen-vectors-v3.ts --check",
     "ref:check": "node scripts/ref/check.mjs",
+    "ref:check:v3": "node scripts/ref/check-v3.mjs",
     "mutation": "FC_NUM_RUNS=25 BENCH_SKIP_WALLCLOCK=1 stryker run && node scripts/mutation-gate.mjs",
     "docs": "typedoc",
     "lint:package": "publint --strict && attw --pack . --profile node16"

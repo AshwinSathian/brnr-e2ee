@@ -13,6 +13,7 @@ const fields = (s: SessionState): Fields => s as unknown as Fields;
 const STORE_METHODS = [
   "getSession",
   "putSession",
+  "deleteSession",
   "getPrekey",
   "deletePrekey",
   "withLock",

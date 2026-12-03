@@ -48,11 +48,12 @@ describe("generateIdentity", () => {
 describe("generatePrekey", () => {
   it("draws seed 32, kem-seed 64, psk 32 in that order; createdAt = now()", () => {
     const { e, tape } = makeE2ee("pk");
-    const p = e.generatePrekey(7);
+    const p = e.generatePrekey({ conversationId: "conv-1", prekeyId: 7 });
     expect(draws(tape)).toEqual(["seed/32", "kem-seed/64", "psk/32"]);
     const [seed, kem, psk] = tape.slice(-3).map((t) => t.bytes);
     expect(p).toEqual({
       v: 3,
+      conversationId: "conv-1",
       prekeyId: 7,
       pk: b64uEncode(x25519.getPublicKey(seed!)),
       sk: b64uEncode(seed!),
@@ -62,18 +63,43 @@ describe("generatePrekey", () => {
     });
   });
 
-  it("holds no kemEk, and stays under 400 bytes of JSON at the largest prekeyId", () => {
+  it("holds no kemEk, and stays under 560 bytes of JSON at the largest conversationId and prekeyId", () => {
     const { e } = makeE2ee("pk-size");
-    const p = e.generatePrekey(LIMITS.MAX_INT);
+    const p = e.generatePrekey({
+      conversationId: "c".repeat(128),
+      prekeyId: LIMITS.MAX_INT,
+    });
     expect(Object.keys(p)).not.toContain("kemEk");
-    expect(JSON.stringify(p).length).toBeLessThan(400);
+    expect(JSON.stringify(p).length).toBeLessThan(560);
   });
 
   it("prekeyId must be an integer in [1, 2^31−1] → else E2EE_INVALID_INPUT, no draws", () => {
     for (const bad of [0, -1, -0, 1.5, 2 ** 31, NaN, "1", null]) {
       const { e, tape } = makeE2ee("pk-bad");
-      expectCode(() => e.generatePrekey(bad as number), "E2EE_INVALID_INPUT");
+      expectCode(
+        () =>
+          e.generatePrekey({
+            conversationId: "conv-1",
+            prekeyId: bad as number,
+          }),
+        "E2EE_INVALID_INPUT",
+      );
       expect(draws(tape)).toEqual([]);
+    }
+  });
+
+  it("conversationId is checked first (an opaque id) → else E2EE_INVALID_INPUT, no draws", () => {
+    for (const bad of ["", "a b", "x".repeat(129), 1, null, undefined]) {
+      const { e, tape } = makeE2ee("pk-bad-conv");
+      expectCode(
+        () => e.generatePrekey({ conversationId: bad as string, prekeyId: 0 }),
+        "E2EE_INVALID_INPUT",
+      );
+      expect(draws(tape)).toEqual([]);
+    }
+    for (const bad of [null, 7, "x"]) {
+      const { e } = makeE2ee("pk-bad-params");
+      expectCode(() => e.generatePrekey(bad as never), "E2EE_INVALID_INPUT");
     }
   });
 
@@ -87,9 +113,12 @@ describe("generatePrekey", () => {
         return clock.now();
       },
     });
-    e.generatePrekey(1);
+    e.generatePrekey({ conversationId: "conv-1", prekeyId: 1 });
     expect(calls).toBe(1);
-    expectCode(() => e.generatePrekey(0), "E2EE_INVALID_INPUT");
+    expectCode(
+      () => e.generatePrekey({ conversationId: "conv-1", prekeyId: 0 }),
+      "E2EE_INVALID_INPUT",
+    );
     expect(calls).toBe(2);
   });
 
@@ -99,7 +128,10 @@ describe("generatePrekey", () => {
         .fill(purpose === "kem-seed" ? 0 : 5)
         .map((x, i) => (purpose === "kem-seed" ? i : x)),
     );
-    expectCode(() => e.generatePrekey(1), "E2EE_RNG_UNAVAILABLE");
+    expectCode(
+      () => e.generatePrekey({ conversationId: "conv-1", prekeyId: 1 }),
+      "E2EE_RNG_UNAVAILABLE",
+    );
   });
 
   it("equal halves of kemSeed (d = z) → E2EE_RNG_UNAVAILABLE", () => {
@@ -108,21 +140,26 @@ describe("generatePrekey", () => {
         ? new Uint8Array(64).map((_, i) => i % 32)
         : new Uint8Array(n).fill(purpose === "seed" ? 1 : 2),
     );
-    expectCode(() => e.generatePrekey(1), "E2EE_RNG_UNAVAILABLE");
+    expectCode(
+      () => e.generatePrekey({ conversationId: "conv-1", prekeyId: 1 }),
+      "E2EE_RNG_UNAVAILABLE",
+    );
   });
 
   it("distinct draws pass", () => {
     const e = scriptedE2ee((n, purpose) =>
       new Uint8Array(n).map((_, i) => (purpose === "psk" ? 200 : 0) + i),
     );
-    expect(e.generatePrekey(1).prekeyId).toBe(1);
+    expect(
+      e.generatePrekey({ conversationId: "conv-1", prekeyId: 1 }).prekeyId,
+    ).toBe(1);
   });
 });
 
 describe("buildBundle", () => {
   const { e } = makeE2ee("bundle");
   const device = e.generateIdentity("bob");
-  const prekey = e.generatePrekey(42);
+  const prekey = e.generatePrekey({ conversationId: "conv-1", prekeyId: 42 });
 
   it("copies the fields and computes kemEk = KeyGen(kemSeed).ek with one ML-KEM keygen", () => {
     const before = { ...ops };
@@ -190,7 +227,7 @@ describe("parseBundle (strict, wire)", () => {
   const { e } = makeE2ee("parse");
   const good: Bundle = e.buildBundle({
     device: e.generateIdentity("bob"),
-    prekey: e.generatePrekey(1),
+    prekey: e.generatePrekey({ conversationId: "conv-1", prekeyId: 1 }),
   });
   const withField = (k: string, v: unknown) => ({ ...good, [k]: v });
 
@@ -287,7 +324,10 @@ describe("parseBundle (strict, wire)", () => {
 describe("Prekey struct (state)", () => {
   const { e } = makeE2ee("prekey-state");
   const device = e.generateIdentity("bob");
-  const prekey: Prekey = e.generatePrekey(3);
+  const prekey: Prekey = e.generatePrekey({
+    conversationId: "conv-1",
+    prekeyId: 3,
+  });
   const build = (p: unknown) => e.buildBundle({ device, prekey: p as Prekey });
 
   it("every malformed field → E2EE_INVALID_STATE", () => {
@@ -306,8 +346,8 @@ describe("Prekey struct (state)", () => {
   });
 
   it("generated prekeys differ in every secret", () => {
-    const a = e.generatePrekey(4);
-    const b = e.generatePrekey(5);
+    const a = e.generatePrekey({ conversationId: "conv-1", prekeyId: 4 });
+    const b = e.generatePrekey({ conversationId: "conv-1", prekeyId: 5 });
     for (const k of ["sk", "kemSeed", "psk"] as const)
       expect(toHex(raw(a[k]))).not.toBe(toHex(raw(b[k])));
   });

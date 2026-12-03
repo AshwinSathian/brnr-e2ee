@@ -17,6 +17,8 @@ export interface DeviceIdentity {
 /** A per-conversation prekey (SPEC-2.0 §5.1). Secret; holds the ML-KEM seed, never the expanded key. */
 export interface Prekey {
   v: 3;
+  /** The one conversation this prekey may found (SPEC-2.0 §5.1). */
+  conversationId: string;
   prekeyId: number;
   pk: B64u;
   sk: B64u;
@@ -99,7 +101,7 @@ export type SessionState = { readonly v: 3; readonly [k: string]: unknown };
 
 export interface E2ee {
   generateIdentity(deviceId: string): DeviceIdentity;
-  generatePrekey(prekeyId: number): Prekey;
+  generatePrekey(params: { conversationId: string; prekeyId: number }): Prekey;
   buildBundle(params: { device: DeviceIdentity; prekey: Prekey }): Bundle;
   parseBundle(raw: unknown): Bundle;
   createInvite(params: {
@@ -137,8 +139,39 @@ export interface E2ee {
     expectedAd: AssociatedData;
   }): DecryptResult;
   inspectSession(state: SessionState): SessionInfo;
+  parseMessage(raw: unknown): MessageV3;
+  safetyNumber(state: SessionState): SafetyNumber;
+  verifySafetyNumberPayload(local: SafetyNumber, scanned: Uint8Array): boolean;
+  buildReportDisclosure(
+    items: Array<{
+      envelopeId: string;
+      message: MessageV3;
+      messageKey: Uint8Array;
+      plaintext: Uint8Array;
+    }>,
+  ): ReportDisclosure;
+  verifyReportDisclosureItem(item: ReportDisclosure["items"][number]): boolean;
   parseState(text: string): SessionState;
   serializeState(state: SessionState): string;
+}
+
+// ── Safety numbers and reports (SPEC-2.0 §11, §12) ──────────────────────────
+
+export interface SafetyNumber {
+  digits: string;
+  groups: string[];
+  /** u16be(2) ‖ localFp32 ‖ remoteFp32: directional, not sorted. */
+  qrPayload: Uint8Array;
+}
+
+export interface ReportDisclosure {
+  v: 3;
+  items: Array<{
+    envelopeId: string;
+    message: MessageV3;
+    messageKey: B64u;
+    plaintext: string;
+  }>;
 }
 
 // ── Storage (SPEC-2.0 §10) ──────────────────────────────────────────────────

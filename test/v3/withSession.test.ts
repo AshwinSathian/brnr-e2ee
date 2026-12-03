@@ -95,21 +95,21 @@ describe("withSession (§10)", () => {
     expect(stored(store).pendingPrekeyDelete).toBeUndefined();
   });
 
-  it("crash after putSession, before deletePrekey: flushed next call", async () => {
+  it("crash before withSession's own deletePrekey: putSession already deleted it; the next call persists the cleared field", async () => {
     const w = setup(false);
     const { b, store } = w;
     store.crashAt = "deletePrekey:before";
-    // Non-transactional putSession deletes inside put; the crash point is withSession's own delete.
     await expect(
       withSession(b.e, store, CONV, receiveFn(w)),
     ).rejects.toBeInstanceOf(Crash);
-    expect(store.sessions.has(CONV)).toBe(true);
+    expect(store.prekeys.has(1)).toBe(false); // deletePrekeyIds, inside putSession
+    expect(stored(store).pendingPrekeyDelete).toBe(1);
     await withSession(b.e, store, CONV, async () => ({
       state: null,
       result: 0,
     }));
     expect(stored(store).pendingPrekeyDelete).toBeUndefined();
-    expect(store.prekeys.has(1)).toBe(false);
+    expect(store.log.slice(-2)).toEqual(["deletePrekey 1", "put conv-1 v2"]);
   });
 
   it("a crash before the session is written keeps the prekey, so the founding message can be accepted again", async () => {
@@ -135,18 +135,21 @@ describe("withSession (§10)", () => {
     expect(store.log).toEqual([]);
   });
 
-  it("a version mismatch from the store propagates, and no prekey is deleted", async () => {
+  it("an error from putSession propagates unchanged, and no prekey is deleted", async () => {
     const w = setup();
     const { b, store } = w;
-    const fn = receiveFn(w);
-    await expect(
-      withSession(b.e, store, CONV, async (s) => {
-        const out = await fn(s);
-        store.sessions.set(CONV, { serialized: "x", version: 7 }); // another writer
-        return out;
-      }),
-    ).rejects.toThrow("version mismatch");
+    const err = new Error("version mismatch");
+    const failing = {
+      ...bind(store),
+      putSession: async () => {
+        throw err;
+      },
+    };
+    await expect(withSession(b.e, failing, CONV, receiveFn(w))).rejects.toBe(
+      err,
+    );
     expect(store.prekeys.has(1)).toBe(true);
+    expect(store.log).toEqual([]);
   });
 
   it("fn's result must be a plain object; its state must belong to this conversation and peer", async () => {
@@ -207,6 +210,7 @@ describe("withSession (§10)", () => {
     for (const k of [
       "getSession",
       "putSession",
+      "deleteSession",
       "getPrekey",
       "deletePrekey",
       "withLock",

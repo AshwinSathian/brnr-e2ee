@@ -45,6 +45,8 @@ export function createInvite(params: unknown): Invite {
     fail("E2EE_INVALID_INPUT", "invalid conversationId");
   const bundle = parseBundle(p.bundle);
   const prekey = parsePrekey(p.prekey);
+  if (prekey.conversationId !== p.conversationId)
+    fail("E2EE_INVALID_INPUT", "prekey belongs to another conversation");
   if (
     bundle.prekeyId !== prekey.prekeyId ||
     bundle.prekeyPk !== prekey.pk ||

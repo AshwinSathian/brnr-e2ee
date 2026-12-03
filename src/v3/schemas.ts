@@ -13,6 +13,7 @@ export const identitySchema = z.strictObject({
 
 export const prekeySchema = z.strictObject({
   v: z.literal(3),
+  conversationId: id,
   prekeyId: int(1),
   pk: xpk,
   sk: b64(LEN.key),

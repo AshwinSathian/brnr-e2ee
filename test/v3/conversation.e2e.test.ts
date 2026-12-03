@@ -53,7 +53,10 @@ class Device {
 
   /** Creator: a prekey for this conversation, its bundle (to the server) and the invite (out of band). */
   async invite(prekeyId: number) {
-    const prekey = this.e.generatePrekey(prekeyId);
+    const prekey = this.e.generatePrekey({
+      conversationId: CONV,
+      prekeyId: prekeyId,
+    });
     this.store.prekeys.set(prekeyId, prekey);
     const bundle = this.e.buildBundle({ device: this.device, prekey });
     const invite = this.e.createInvite({
@@ -214,9 +217,17 @@ describe("conversation e2e", () => {
 
   it("ending the conversation deletes the session and the prekey", async () => {
     const bob = Device.create("bob4");
-    await bob.invite(1);
+    const alice = Device.create("alice4");
+    const { bundle, invite } = await bob.invite(1);
+    await alice.join(bundle, invite);
+    expect(await bob.receive(alice, await alice.send(bob, "hi"))).toBe("hi");
+    expect(bob.store.sessions.size).toBe(1);
     await bob.end(1);
     expect(bob.store.prekeys.size).toBe(0);
     expect(bob.store.sessions.size).toBe(0);
+    // Alice is still pending, so her next message carries the handshake, and bob has nothing to accept it with.
+    expect(await code(bob.receive(alice, await alice.send(bob, "late")))).toBe(
+      "E2EE_PREKEY_UNKNOWN",
+    );
   });
 });

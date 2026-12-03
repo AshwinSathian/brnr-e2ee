@@ -324,14 +324,34 @@ describe("decrypt (§7.7)", () => {
     expect(view(b.state).skipped[0]!.keys).toHaveLength(LIMITS.MAX_SKIP);
   });
 
-  it("a pn gap over MAX_SKIP → E2EE_SKIP_TOO_LARGE", () => {
+  it("a pn gap over MAX_SKIP abandons the rest of the old chain and heals at the new one (decision review 2026-12-04)", () => {
     const { a, b } = pair("pn");
     receive(b, a, send(a, b, "seen")); // B ratchets onto A's chain, nr = 1
-    for (let i = 0; i < LIMITS.MAX_SKIP + 1; i++) send(a, b, "dropped");
-    receive(a, b, send(b, a, "turn")); // A ratchets; pn = 1,002
+    const lost: MessageV3[] = [];
+    for (let i = 0; i < LIMITS.MAX_SKIP + 1; i++) lost.push(send(a, b, "lost"));
+    // The same chain stays unreadable: A's next message on it is too far.
+    refuses(b, () => peek(b, a, send(a, b, "far")), "E2EE_SKIP_TOO_LARGE");
+    receive(a, b, send(b, a, "turn")); // A ratchets; pn = 1,003
     const m = send(a, b, "next");
-    expect(m.header.pn).toBe(LIMITS.MAX_SKIP + 2);
-    refuses(b, () => peek(b, a, m), "E2EE_SKIP_TOO_LARGE");
+    expect(m.header.pn).toBe(LIMITS.MAX_SKIP + 3);
+    const before = view(b.state).skipped.length;
+    expect(receive(b, a, m)).toBe("next");
+    // No key of the abandoned chain was derived or stored, and a late copy is refused.
+    expect(view(b.state).skipped.length).toBe(before);
+    refuses(b, () => peek(b, a, lost[5]), "E2EE_DUPLICATE_MESSAGE");
+    expect(receive(a, b, send(b, a, "both ways"))).toBe("both ways");
+  });
+
+  it("a pn gap of exactly MAX_SKIP stores the old chain's keys", () => {
+    const { a, b } = pair("pn-edge");
+    receive(b, a, send(a, b, "seen")); // nr = 1
+    const lost: MessageV3[] = [];
+    for (let i = 0; i < LIMITS.MAX_SKIP; i++) lost.push(send(a, b, "lost"));
+    receive(a, b, send(b, a, "turn"));
+    const m = send(a, b, "next");
+    expect(m.header.pn - 1).toBe(LIMITS.MAX_SKIP);
+    expect(receive(b, a, m)).toBe("next");
+    expect(receive(b, a, lost[0]!)).toBe("lost");
   });
 
   it("a forged {dh: SPK_B} before the first reply → E2EE_DECRYPT_FAILED (DR step 5.0)", () => {
@@ -407,7 +427,9 @@ describe("decrypt (§7.7)", () => {
       }),
     );
     const bent = { ...cand, rk: b64uEncode(new Uint8Array(32).fill(3)) };
+    const snap = JSON.stringify(bent);
     expectCode(() => peek(b, a, m, bent as never), "E2EE_DECRYPT_FAILED");
+    expect(JSON.stringify(bent)).toBe(snap);
   });
 
   it("valid AEAD over bad padding → E2EE_INVALID_PADDING", () => {
@@ -429,7 +451,7 @@ describe("decrypt (§7.7)", () => {
       ...m,
       ciphertext: b64uEncode(chachaSeal(key, raw(m.nonce), bad, aad)),
     };
-    expectCode(() => receive(b, a, forged), "E2EE_INVALID_PADDING");
+    refuses(b, () => receive(b, a, forged), "E2EE_INVALID_PADDING");
   });
 
   it("decrypt draws one dhs per DH ratchet and nothing else", () => {
@@ -486,7 +508,9 @@ describe("edges ported from 1.x (bounds, edges)", () => {
     const { a, b } = pair("only-ckr");
     const m = send(a, b, "x");
     const { ckr: _ckr, ...bent } = view(b.state);
+    const snap = JSON.stringify(bent);
     expectCode(() => peek(b, a, m, bent as never), "E2EE_INVALID_STATE");
+    expect(JSON.stringify(bent)).toBe(snap);
   });
 
   it("the largest message (8,192-byte plaintext with the handshake) fits MAX_WIRE_BYTES", () => {

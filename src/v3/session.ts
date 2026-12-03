@@ -183,7 +183,10 @@ export function decrypt(ctx: Ctx, params: unknown): DecryptResult {
     )
       fail("E2EE_DUPLICATE_MESSAGE", "old ratchet key");
     if (dh !== s.dhr) {
-      skip(s, pn, now);
+      // A gap over MAX_SKIP on the old chain abandons its unread messages rather than failing: they are
+      // lost (more than MAX_SKIP of them), and failing would leave every later chain unreadable too,
+      // because each new chain's pn repeats the gap. No key of the abandoned chain is derived.
+      if (pn - s.nr <= LIMITS.MAX_SKIP) skip(s, pn, now);
       if (s.dhr !== undefined)
         pushFifo(s.prevRemoteDh, s.dhr, LIMITS.MAX_PREV_REMOTE_DH);
       s.pn = s.ns;
