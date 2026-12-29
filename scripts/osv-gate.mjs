@@ -39,6 +39,11 @@ function scan(lockfile) {
         id: v.id,
         name: p.package.name,
         version: p.package.version,
+        // OSV's own malware ids, and GitHub's advisories for a package with malicious code in it.
+        malware:
+          v.id.startsWith("MAL-") ||
+          (v.aliases ?? []).some((a) => a.startsWith("MAL-")) ||
+          (v.database_specific?.cwe_ids ?? []).includes("CWE-506"),
       })),
     ),
   );
@@ -77,7 +82,7 @@ if (base) {
 let failed = false;
 for (const f of found) {
   let why;
-  if (f.id.startsWith("MAL-")) why = "malware";
+  if (f.malware) why = "malware";
   else if (runtime.has(`${f.name}@${f.version}`)) why = "runtime dependency";
   else if (!base) why = "dev dependency";
   else if (!known.has(`${f.id} ${f.name}`)) why = "new in this change";

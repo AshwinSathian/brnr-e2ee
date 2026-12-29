@@ -17,13 +17,13 @@ const packages = Object.entries(JSON.parse(readFileSync(file, "utf8")).packages)
   .filter(([, p]) => p.vuln)
   .map(([path, p]) => ({
     package: { name: path.slice(13), version: p.version },
-    vulnerabilities: [{ id: p.vuln }],
+    vulnerabilities: [{ id: p.vuln, database_specific: { cwe_ids: p.cwe } }],
   }));
 console.log(JSON.stringify({ results: [{ packages }] }));
 process.exit(packages.length ? 1 : 0);
 `;
 
-type Pkg = { version: string; dev?: true; vuln?: string };
+type Pkg = { version: string; dev?: true; vuln?: string; cwe?: string[] };
 const lock = (packages: Record<string, Pkg>) =>
   JSON.stringify({
     packages: {
@@ -108,6 +108,18 @@ describe("osv-gate", () => {
       tool: { version: "1.0.0", dev: true, vuln: "MAL-1" },
     } as const;
     expect(gate(both, both, change).status).toBe(1);
+    // As OSV has ua-parser-js 0.7.29: GitHub's id, and the CWE for embedded malicious code.
+    const pkgs: Record<string, Pkg> = {
+      "ua-parser-js": {
+        version: "0.7.29",
+        dev: true,
+        vuln: "GHSA-pjwm-rvh2-c87w",
+        cwe: ["CWE-506", "CWE-912"],
+      },
+    };
+    const r = gate(pkgs, pkgs, change);
+    expect(r.out).toContain("(malware)");
+    expect(r.status).toBe(1);
   });
 
   it("fails on any finding without a base, and passes when there is none", () => {
