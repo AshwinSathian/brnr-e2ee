@@ -34,6 +34,8 @@ Other scripts:
 | `npm run docs`           | Builds the API reference into `docs-site/`                                                     |
 | `npm run check:security` | gitleaks, zizmor, semgrep and OSV-Scanner, as in CI (needs `gitleaks`, `uv` and `osv-scanner`) |
 
+A pull request fails on an advisory that it brings in, and on any in a runtime dependency. One that `main` already has in a dev tool is only printed: a [daily scan](.github/workflows/advisories.yml) opens an issue for it, and a release waits for the fix.
+
 To run every check before each push, turn on the hook: `git config core.hooksPath .githooks`.
 
 ## Pull requests

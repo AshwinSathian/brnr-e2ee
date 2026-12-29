@@ -17,4 +17,4 @@ SPEC.md is normative. A change to protocol behaviour starts there, and anything 
 
 ## Shipping
 
-`main` takes changes only through pull requests, with linear history. Pushing a `vX.Y.Z` tag publishes to npm and updates the API docs. CONTRIBUTING.md has the pull request and release steps.
+`main` takes changes only through pull requests, with linear history. Merge your own with `gh pr merge <n> --squash` once its checks are green and somebody else has reviewed the diff; never with `--admin`. An open issue "Known vulnerabilities in package-lock.json" is work to pick up: it stops the next release. Pushing a `vX.Y.Z` tag publishes to npm and updates the API docs. CONTRIBUTING.md has the pull request and release steps.

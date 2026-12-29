@@ -96,7 +96,10 @@ jobs:
       - name: semgrep
         run: pipx run semgrep==1.182.0 scan --error --config p/typescript --config p/secrets src scripts # zizmor: ignore[adhoc-packages] pinned exact
 
+      - run: scripts/install-osv-scanner.sh
+
+      # A pull request and a push to main answer for what they change and for what users of the
+      # library install; the parent commit is what they are compared with. Every other run (a
+      # release tag, by hand) gets the full scan, as advisories.yml does every day.
       - name: OSV-Scanner
-        uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
-        with:
-          scan-args: --lockfile=package-lock.json --config=osv-scanner.toml
+        run: node scripts/osv-gate.mjs ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '--base HEAD^1' || '' }}
