@@ -1,0 +1,63 @@
+name: Advisories
+
+# The full scan of package-lock.json, every day. CI stops a change only for what the change
+# brings or for what users of the library install (scripts/osv-gate.mjs), so an advisory
+# published against a dev tool shows up here: one open issue while there is something to fix,
+# closed again when there isn't.
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: advisories
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # opens and closes the issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: scripts/install-osv-scanner.sh
+
+      - name: Scan, and keep one issue in step with the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Known vulnerabilities in package-lock.json"
+          status=0
+          node scripts/osv-gate.mjs > scan.txt || status=$?
+          cat scan.txt
+          # No verdict line means that the scan broke, which must not open or close anything.
+          grep -q '^osv-gate: ' scan.txt || { echo "::error::the scan did not finish"; exit 1; }
+          issue="$(gh issue list --state open --author app/github-actions --json number,title \
+            --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)"
+          if [ "$status" -eq 0 ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "The scan is clean again: $RUN_URL"
+            exit 0
+          fi
+          {
+            echo "The daily scan found these. A release waits until they are fixed, or listed in \`osv-scanner.toml\` with a reason and an expiry date. Other changes don't wait, unless a line says \"runtime dependency\" or \"malware\"."
+            echo
+            echo '```'
+            cat scan.txt
+            echo '```'
+            echo
+            echo "$RUN_URL"
+          } > body.md
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi

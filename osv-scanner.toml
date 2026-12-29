@@ -1,6 +1,5 @@
-# Ignored advisories for osv-scanner (scripts/security-check.sh and CI).
-# Each entry needs an id, an expiry and a reason. CI's osv-scanner action still reads
-# ignoreUntil, so keep that key even though newer local versions call it deprecated.
+# Ignored advisories for osv-scanner (scripts/osv-gate.mjs).
+# Each entry needs an id, an expiry and a reason.
 
 # Dev-only minimatch 10.2.6 under typedoc, typescript-eslint, Stryker and license-checker.
 # typedoc needs the 10.x API (it calls matchOne) and the fixes exist only in minimatch 11.

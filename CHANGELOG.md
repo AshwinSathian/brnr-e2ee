@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Development tooling only: vite, semver and postcss-selector-parser are updated for published advisories, and a pull request is no longer stopped by an advisory in a dev tool that it didn't bring in. Any advisory in a runtime dependency still stops it, and a release still needs a clean scan of everything.
+
 ## [2.0.0] - 2026-12-04
 
 A new protocol, built for post-quantum confidentiality. 2.0 reads no 1.x key, state, bundle or message: apps start new conversations. **No independent security audit**, and `@noble/post-quantum` hasn't had one either.
