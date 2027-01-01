@@ -80,7 +80,7 @@
     "lint:package": "publint --strict && attw --pack . --profile node16"
   },
   "dependencies": {
-    "@noble/ciphers": "2.4.0",
+    "@noble/ciphers": "2.5.0",
     "@noble/curves": "2.4.0",
     "@noble/hashes": "2.4.0",
     "@noble/post-quantum": "0.7.1",
